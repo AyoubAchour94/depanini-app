@@ -74,6 +74,8 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'clipboard');
 });
 
+afterEach(() => i18n.changeLanguage('en'));
+
 describe('TripDetail', () => {
   it('shows the route, fare, stage times and the receipt of a completed trip', async () => {
     const fetchMock = mockReceipt();
@@ -104,7 +106,6 @@ describe('TripDetail', () => {
     expect(screen.getByText('Sami Trabelsi (Lève-roues)')).toBeOnTheScreen();
     expect(screen.getByText('12,5 km')).toBeOnTheScreen();
     expect(screen.queryByText('Car · Battery')).toBeNull();
-    await act(() => i18n.changeLanguage('en'));
   });
 
   it('has no receipt for a cancelled trip', async () => {

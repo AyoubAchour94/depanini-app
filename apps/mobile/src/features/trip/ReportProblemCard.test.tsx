@@ -66,6 +66,8 @@ async function renderCard(request: TowRequest = trip()) {
 
 const link = () => screen.queryByRole('button', { name: 'Report a problem with this trip' });
 
+afterEach(() => i18n.changeLanguage('en'));
+
 describe('canReport', () => {
   const now = Date.parse('2026-02-01T00:00:00.000Z');
 
@@ -103,7 +105,6 @@ describe('ReportProblemCard', () => {
     expect(screen.getByText(i18n.t('validation:category.required'))).toBeOnTheScreen();
     // What the admin wrote stays as written.
     expect(screen.getByText(/Refunded/)).toBeOnTheScreen();
-    await act(() => i18n.changeLanguage('en'));
   });
 
   it('shows the link on a recent completed or cancelled trip', async () => {

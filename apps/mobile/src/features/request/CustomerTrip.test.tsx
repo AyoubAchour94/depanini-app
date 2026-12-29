@@ -111,6 +111,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+afterEach(() => i18n.changeLanguage('en'));
+
 describe('assigned trip', () => {
   it('shows the pickup and the truck, and moves the truck as the position updates', async () => {
     active = { ...assigned, tripStage: 'en_route', driverLocation: truckAt(36.7), etaMin: 12 };
@@ -181,7 +183,6 @@ describe('assigned trip', () => {
 
     expect(screen.queryByText('min')).toBeNull();
     expect(screen.getByText('د')).toBeOnTheScreen();
-    await act(() => i18n.changeLanguage('en'));
   });
 
   it('lists the stages reached with their times', async () => {

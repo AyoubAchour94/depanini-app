@@ -34,6 +34,8 @@ const withContact = {
   plateNumber: '123 TU 4567',
 } as const;
 
+afterEach(() => i18n.changeLanguage('en'));
+
 describe('AssignedDriver', () => {
   it('rewrites the truck type when the language changes', async () => {
     await render(<AssignedDriver request={request(withContact)} />);
@@ -42,7 +44,6 @@ describe('AssignedDriver', () => {
     await act(() => i18n.changeLanguage('fr'));
 
     expect(screen.getByText('Lève-roues')).toBeOnTheScreen();
-    await act(() => i18n.changeLanguage('en'));
   });
 
   it('has a Call button with the formatted phone, and the plate', async () => {
