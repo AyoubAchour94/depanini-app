@@ -14,6 +14,12 @@ import {
   unregisterPush,
   watchPushToken,
 } from '.';
+import {
+  androidNotification,
+  androidTappedNotification,
+  iosNotification,
+  tapOf,
+} from './payloadFixtures';
 
 jest.mock('@/api/devices', () => ({
   putDevice: jest.fn(async () => undefined),
@@ -381,5 +387,113 @@ describe('subscribePushTaps', () => {
     subscribePushTaps(onTap)();
 
     expect(subscription.remove).toHaveBeenCalled();
+  });
+});
+
+describe('push data as each platform delivers it', () => {
+  const requestId = '7b0c8f2e-5d1a-4c3b-9e6f-2a1b3c4d5e6f';
+  const accountId = '3e8f1d6a-2b4c-4d5e-8f70-91a2b3c4d5e6';
+  const otherId = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
+  const data = { kind: 'trip_stage', requestId, recipientId: accountId };
+  const onTap = jest.fn();
+  // Each notification gets its own identifier: the module remembers what it has routed.
+  let sent = 0;
+  const delivery = () => ({ identifier: `delivery-${++sent}` });
+  const original = Platform.OS;
+
+  beforeEach(() => onTap.mockClear());
+  afterEach(() => {
+    Platform.OS = original;
+    setPushAccount(undefined);
+  });
+
+  /** Taps a notification while the app is running (in front or in the background). */
+  function tap(...taps: Notifications.Notification[]) {
+    subscribePushTaps(onTap);
+    const [callback] = notifications.addNotificationResponseReceivedListener.mock.calls.at(-1)!;
+    for (const notification of taps) callback(tapOf(notification));
+  }
+
+  /** Opens the app from closed with a tap. */
+  function coldStart(notification: Notifications.Notification) {
+    notifications.getLastNotificationResponse.mockReturnValue(tapOf(notification));
+    subscribePushTaps(onTap);
+  }
+
+  /** Whether a push that arrives while the app is open goes to the notification list. */
+  async function listed(notification: Notifications.Notification) {
+    configurePush();
+    const [handler] = notifications.setNotificationHandler.mock.calls.at(-1)!;
+    return (await handler!.handleNotification(notification)).shouldShowList;
+  }
+
+  describe.each([
+    ['ios', iosNotification, iosNotification],
+    ['android', androidNotification, androidTappedNotification],
+  ] as const)('on %s', (os, inForeground, tapped) => {
+    beforeEach(() => {
+      Platform.OS = os;
+    });
+
+    it('reads a tap that opened the app', () => {
+      coldStart(tapped(data, delivery()));
+      expect(onTap).toHaveBeenCalledWith(data);
+    });
+
+    it('reads a tap on a running app, without the keys that are not ours', () => {
+      tap(tapped({ ...data, offerId: otherId }, delivery()));
+      expect(onTap.mock.calls).toStrictEqual([[{ ...data, offerId: otherId }]]);
+    });
+
+    it('reads who a push in the foreground is for', async () => {
+      setPushAccount(accountId);
+      await expect(listed(inForeground(data, delivery()))).resolves.toBe(true);
+      setPushAccount(otherId);
+      await expect(listed(inForeground(data, delivery()))).resolves.toBe(false);
+    });
+
+    it.each([
+      ['no data of ours', {}],
+      ['an unknown kind', { kind: 'unknown', requestId }],
+      ['a malformed id', { kind: 'trip_stage', requestId: 'not-a-uuid' }],
+    ])('ignores a payload with %s', async (_, bad) => {
+      tap(tapped(bad, delivery()));
+      expect(onTap).not.toHaveBeenCalled();
+      setPushAccount(accountId);
+      await expect(listed(inForeground(bad, delivery()))).resolves.toBe(true);
+    });
+  });
+
+  it('ignores an iOS notification with neither data nor a payload', () => {
+    const empty = (trigger: unknown) =>
+      ({
+        request: { ...delivery(), content: { data: null }, trigger },
+      }) as unknown as Notifications.Notification;
+
+    tap(empty(null), empty({ type: 'push' }), empty({ type: 'push', payload: null }));
+
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
+  it('takes `content.data` before the iOS payload when it holds our data', () => {
+    const notification = iosNotification({ ...data, kind: 'offer_received' }, delivery());
+    notification.request.content.data = data;
+
+    tap(notification);
+
+    expect(onTap).toHaveBeenCalledWith(data);
+  });
+
+  // iOS names a remote notification after its `apns-collapse-id`, which all pushes about one
+  // trip share:
+  // https://developer.apple.com/documentation/usernotifications/unnotificationrequest/identifier
+  it('reports a later iOS push that has the same identifier as an earlier one', () => {
+    const identifier = `trip:${requestId}`;
+    const enRoute = iosNotification(data, { identifier, date: 1_780_000_100 });
+    const arrived = iosNotification(data, { identifier, date: 1_780_000_200 });
+
+    tap(enRoute, enRoute, arrived);
+
+    expect(onTap).toHaveBeenCalledTimes(2);
   });
 });

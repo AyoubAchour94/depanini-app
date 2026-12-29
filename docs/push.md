@@ -63,6 +63,30 @@ Rules:
   as before, and an app older than the field drops it when parsing.
 - Titles and bodies are short English strings in `push/messages.ts` (localized in Phase 9).
 
+## Reading the data in the app
+
+The API sends `notification` and `data` in one FCM message, and the two platforms hand the data
+to the app differently. `readPushData` in `apps/mobile/src/push/index.ts` is the one place that
+reads it, for taps and for pushes that arrive while the app is open.
+
+| Platform | Where the data is                                                                                                      |
+| -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Android  | `request.content.data`                                                                                                 |
+| iOS      | `request.trigger.payload`, the whole APNs payload: our keys at the top level, next to `aps` and Firebase's own `gcm.*` |
+
+On iOS, `expo-notifications` fills `content.data` of a remote push only from a `body` key
+([`serializedNotificationData`](https://github.com/expo/expo/blob/main/packages/expo-notifications/ios/ExpoNotifications/Notifications/NotificationRecords.swift)),
+which FCM does not add: it puts each `data` key beside `aps`
+([Firebase, Apple platforms](https://firebase.google.com/docs/cloud-messaging/ios/receive-messages)).
+The app reads `content.data` first, so data under a `body` key would also work.
+
+iOS names a remote notification after its `apns-collapse-id`
+([Apple](https://developer.apple.com/documentation/usernotifications/unnotificationrequest/identifier)),
+so all pushes about one trip have the same identifier. The app tells them apart by identifier and
+delivery date.
+
+Not checked on a real iPhone yet (issue #2).
+
 ## Providers
 
 `PUSH_PROVIDER` picks the `PushSender` (`push/push-sender.ts`):
