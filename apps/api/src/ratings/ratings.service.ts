@@ -13,6 +13,7 @@ import {
 } from '@depanini/shared';
 import { eq } from 'drizzle-orm';
 
+import { validationIssues } from '../common/zod-validation.pipe.js';
 import { DB, type Database } from '../db/database.module.js';
 import { ratings, towRequests } from '../db/schema.js';
 import { CLOCK, type Clock } from '../tow-requests/clock.js';
@@ -45,7 +46,7 @@ export class RatingsService {
       throw new BadRequestException({
         statusCode: 400,
         message: 'Validation failed',
-        issues: parsed.error.issues.map(({ path, message }) => ({ path, message })),
+        issues: validationIssues(parsed.error.issues),
       });
     }
     const now = this.now();

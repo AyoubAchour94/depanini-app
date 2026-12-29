@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { apiErrorText } from '@/api/errorText';
 import { useSendOffer, useWithdrawOffer } from '@/api/driver';
 import { formatRemaining, useCountdown } from '@/features/request/countdown';
 import { clampFare } from '@/features/request/fare';
@@ -49,7 +50,7 @@ export function useOfferDraft(requestId: string, request: NearbyRequest | undefi
       ? t.notFound
       : status === 400
         ? t.fareRejected
-        : t.sendFailed;
+        : apiErrorText(send.error, t.sendFailed);
 
   return { fare, setCounter, send, failure };
 }

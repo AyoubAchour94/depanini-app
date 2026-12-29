@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { apiErrorText } from '@/api/errorText';
 import { useActiveTowRequest, useCancelTowRequest } from '@/api/towRequests';
 import { BackButton } from '@/features/map/controls';
 import { MapScreen } from '@/features/map/MapScreen';
@@ -176,7 +177,9 @@ export function ActiveRequestScreen() {
           footer: (
             <View style={{ gap: theme.space[2] }}>
               {conflict ? <Text tone="warning">{t.cancelConflict}</Text> : null}
-              {cancel.isError && !conflict ? <Text tone="danger">{t.cancelFailed}</Text> : null}
+              {cancel.isError && !conflict ? (
+                <Text tone="danger">{apiErrorText(cancel.error, t.cancelFailed)}</Text>
+              ) : null}
               {rule === 'no' ? (
                 <Text tone="muted">{t.cancelUnavailable}</Text>
               ) : (

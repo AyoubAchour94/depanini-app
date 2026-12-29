@@ -2,7 +2,8 @@ import { MAX_REJECTION_REASON_LENGTH, reviewInputSchema } from '@depanini/shared
 import { type FormEvent, useState } from 'react';
 
 import { useReviewDriver } from '../../api/drivers';
-import { useTranslation } from '../../i18n';
+import { apiErrorText } from '../../api/errorText';
+import { useTranslation, validationText } from '../../i18n';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { TextArea } from '../../ui/Input';
@@ -14,9 +15,10 @@ interface Props {
 }
 
 function Failure({ error }: { error: Error | null }) {
+  const { t } = useTranslation();
   return error ? (
     <p role="alert" className="error">
-      {error.message}
+      {apiErrorText(t, error)}
     </p>
   ) : null;
 }
@@ -52,10 +54,7 @@ export function RejectDialog({ userId, driverName, onClose }: Props) {
     event.preventDefault();
     const parsed = reviewInputSchema.safeParse({ decision: 'reject', reason });
     if (!parsed.success) {
-      // The schema's texts are English; say it in the active language instead.
-      setInvalid(
-        reason.trim() ? t('drivers:reject.reasonTooLong') : t('drivers:reject.reasonRequired'),
-      );
+      setInvalid(validationText(t, parsed.error.issues[0]?.message ?? ''));
       return;
     }
     setInvalid(null);

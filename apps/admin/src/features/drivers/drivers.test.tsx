@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../../api/client';
 import { createFakeApi, createFakeAuth } from '../../test/fakes';
 import { renderApp } from '../../test/render';
 
@@ -213,12 +214,14 @@ describe('driver detail', () => {
     expect(screen.getByText('Rejected')).toBeInTheDocument();
   });
 
-  it('shows the API error when the review fails', async () => {
+  it('shows the API error, in the active language, when the review fails', async () => {
     const api = setup();
-    api.post.mockRejectedValue(new Error('Driver is not pending'));
+    api.post.mockRejectedValue(new ApiError(409, 'Driver is not pending'));
     await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
     await userEvent.click(screen.getByRole('button', { name: 'Confirm approval' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Driver is not pending');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This item changed since you opened it',
+    );
   });
 
   it('offers no review on a driver who is not pending', async () => {

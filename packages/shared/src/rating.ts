@@ -1,13 +1,13 @@
 import { z } from 'zod';
+import { MAX_RATING_TAGS, VALIDATION } from './validation';
+
+export { MAX_RATING_TAGS };
 
 /** How many days after completion a trip can still be rated. */
 export const RATING_WINDOW_DAYS = 7;
 
 /** Below this many ratings an average is not shown ("New"). */
 export const RATING_NEW_THRESHOLD = 3;
-
-/** Most tags on one rating. */
-export const MAX_RATING_TAGS = 5;
 
 /** Longest rating comment, in characters. */
 export const MAX_RATING_COMMENT_LENGTH = 300;
@@ -48,37 +48,34 @@ export const ratingTagSchema = z.union([customerRatingTagSchema, driverRatingTag
 export type RatingTag = z.infer<typeof ratingTagSchema>;
 
 const starsSchema = z
-  .number('Pick a rating')
-  .int('Pick a rating')
-  .min(1, 'Pick a rating')
-  .max(5, 'Pick a rating');
+  .number(VALIDATION.ratingPick)
+  .int(VALIDATION.ratingPick)
+  .min(1, VALIDATION.ratingPick)
+  .max(5, VALIDATION.ratingPick);
 
 /** The rating input for one side: its own tags, unique, and the low-star rule. */
 function ratingInputSchemaFor<const T extends readonly [string, ...string[]]>(tags: T) {
   return z
     .object({
       stars: starsSchema,
-      tags: z
-        .array(z.enum(tags))
-        .max(MAX_RATING_TAGS, `Pick at most ${MAX_RATING_TAGS} tags`)
-        .default([]),
+      tags: z.array(z.enum(tags)).max(MAX_RATING_TAGS, VALIDATION.tagsMax).default([]),
       /** Trimmed; a blank comment counts as none. */
       comment: z
         .string()
         .trim()
-        .max(MAX_RATING_COMMENT_LENGTH, 'Comment is too long')
+        .max(MAX_RATING_COMMENT_LENGTH, VALIDATION.commentTooLong)
         .transform((value) => value || undefined)
         .optional(),
     })
     .superRefine((rating, ctx) => {
       if (new Set(rating.tags).size !== rating.tags.length) {
-        ctx.addIssue({ code: 'custom', path: ['tags'], message: 'Each tag can only be used once' });
+        ctx.addIssue({ code: 'custom', path: ['tags'], message: VALIDATION.tagsDuplicate });
       }
       if (rating.stars <= LOW_STARS && rating.tags.length === 0) {
         ctx.addIssue({
           code: 'custom',
           path: ['tags'],
-          message: 'Tell us what went wrong: pick at least one tag',
+          message: VALIDATION.tagsRequired,
         });
       }
     });

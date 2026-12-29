@@ -1,0 +1,70 @@
+{
+  "name": {
+    "required": "Indiquez votre nom",
+    "tooLong": "Le nom est trop long"
+  },
+  "plate": {
+    "required": "Indiquez votre numéro d'immatriculation",
+    "tooLong": "Le numéro d'immatriculation est trop long"
+  },
+  "truckType": {
+    "required": "Choisissez votre type de camion"
+  },
+  "vehicleType": {
+    "required": "Choisissez votre type de véhicule"
+  },
+  "problemType": {
+    "required": "Choisissez le problème"
+  },
+  "reason": {
+    "required": "Indiquez un motif",
+    "tooLong": "Le motif est trop long"
+  },
+  "resolutionNote": {
+    "required": "Écrivez une note",
+    "tooLong": "La note est trop longue"
+  },
+  "fare": {
+    "whole": "Indiquez un nombre entier de dinars",
+    "required": "Indiquez un tarif"
+  },
+  "cash": {
+    "confirm": "Confirmez que vous avez reçu l'argent"
+  },
+  "disputeNote": {
+    "required": "Dites-nous ce qui s'est mal passé"
+  },
+  "note": {
+    "tooLong": "La note est trop longue"
+  },
+  "phone": {
+    "invalid": "Indiquez un numéro tunisien : +216 suivi de 8 chiffres"
+  },
+  "location": {
+    "notInTunisia": "La position doit être en Tunisie"
+  },
+  "place": {
+    "notInTunisia": "Choisissez un lieu en Tunisie"
+  },
+  "address": {
+    "required": "Indiquez une adresse",
+    "tooLong": "L'adresse est trop longue"
+  },
+  "rating": {
+    "pick": "Choisissez une note"
+  },
+  "tags": {
+    "max": "Choisissez {{max}} étiquettes au plus",
+    "duplicate": "Chaque étiquette ne peut être utilisée qu'une fois",
+    "required": "Dites-nous ce qui s'est mal passé : choisissez au moins une étiquette"
+  },
+  "comment": {
+    "tooLong": "Le commentaire est trop long"
+  },
+  "category": {
+    "required": "Choisissez une catégorie"
+  },
+  "reportNote": {
+    "required": "Dites-nous ce qui s'est passé"
+  }
+}

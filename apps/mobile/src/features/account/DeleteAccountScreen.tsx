@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ApiError } from '@/api/client';
+import { apiErrorText } from '@/api/errorText';
 import { deleteAccount } from '@/api/me';
 import { authErrorCode, authErrorMessage } from '@/auth/errors';
 import { deleteCurrentUser, reauthenticate } from '@/auth/firebase-auth';
@@ -71,7 +72,7 @@ export function DeleteAccountScreen() {
 
 function deleteErrorMessage(error: Error): string {
   if (error instanceof ApiError) {
-    return translate('account:delete.failed');
+    return apiErrorText(error, translate('account:delete.failed'));
   }
   // Only the password is asked for here, so don't mention the email.
   const code = authErrorCode(error);

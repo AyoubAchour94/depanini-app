@@ -2,6 +2,7 @@ import type { CustomerOffer, TowRequest } from '@depanini/shared';
 import { StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { apiErrorText } from '@/api/errorText';
 import { useAcceptOffer, useDeclineOffer, useOffers } from '@/api/towRequests';
 import { RatingBadge } from '@/features/trip/RatingBadge';
 import { useTheme } from '@/theme/theme';
@@ -52,10 +53,12 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
         <Text tone="danger">
           {accept.error instanceof ApiError && accept.error.status === 409
             ? t.offerGone
-            : t.acceptFailed}
+            : apiErrorText(accept.error, t.acceptFailed)}
         </Text>
       ) : null}
-      {decline.isError ? <Text tone="danger">{t.declineFailed}</Text> : null}
+      {decline.isError ? (
+        <Text tone="danger">{apiErrorText(decline.error, t.declineFailed)}</Text>
+      ) : null}
       {list.map((offer, i) => {
         const higher = offer.fare > request.proposedFare;
         const matches = offer.fare === request.proposedFare;

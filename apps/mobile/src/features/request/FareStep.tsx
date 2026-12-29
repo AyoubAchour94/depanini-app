@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { apiErrorText } from '@/api/errorText';
 import { useCreateTowRequest, useFareEstimate } from '@/api/towRequests';
 import { BackButton } from '@/features/map/controls';
 import { MapScreen } from '@/features/map/MapScreen';
@@ -105,7 +106,7 @@ export function FareStep({ onCreated, onAlreadyOpen, onNoProfile, onBack }: Fare
     create.error instanceof ApiError && create.error.status === 400
       ? t.fareRejected
       : create.isError && !isRedirect(create.error)
-        ? t.submitFailed
+        ? apiErrorText(create.error, t.submitFailed)
         : null;
 
   return (

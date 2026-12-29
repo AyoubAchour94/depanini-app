@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
 import { isInTunisia } from './geo';
+import { VALIDATION } from './validation';
 
 /** A coordinate inside Tunisia. */
 export const latLngSchema = z
   .object({ latitude: z.number(), longitude: z.number() })
-  .refine(isInTunisia, { message: 'Location must be in Tunisia', path: ['latitude'] });
+  .refine(isInTunisia, { message: VALIDATION.locationNotInTunisia, path: ['latitude'] });
 
 /** Body of `PUT /driver/presence`. Send the location when going online and every 15 s after. */
 export const driverPresenceInputSchema = z.object({

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VALIDATION } from './validation';
 
 /** How a trip is paid. Cash only in v1. */
 export const PAYMENT_METHODS = ['cash'] as const;
@@ -59,14 +60,14 @@ export type PaymentSummary = z.infer<typeof paymentSummarySchema>;
 
 /** Body of `POST /driver/job/complete`: the driver confirms the agreed fare was paid in cash. */
 export const completeJobInputSchema = z.object({
-  cashReceived: z.literal(true, 'Confirm you received the cash'),
+  cashReceived: z.literal(true, VALIDATION.cashConfirm),
 });
 
 export type CompleteJobInput = z.input<typeof completeJobInputSchema>;
 
 /** Body of `POST /tow-requests/:id/payment/dispute`. */
 export const disputeInputSchema = z.object({
-  note: z.string().trim().min(1, 'Tell us what went wrong').max(500, 'Note is too long'),
+  note: z.string().trim().min(1, VALIDATION.disputeNoteRequired).max(500, VALIDATION.noteTooLong),
 });
 
 export type DisputeInput = z.input<typeof disputeInputSchema>;

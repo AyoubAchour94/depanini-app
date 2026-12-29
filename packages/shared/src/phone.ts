@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VALIDATION } from './validation';
 
 /**
  * A Tunisian phone number, normalized to `+216` followed by 8 digits.
@@ -14,4 +15,4 @@ export const tunisianPhoneSchema = z
     const compact = value.replace(/[\s.-]/g, '').replace(/^00216/, '+216');
     return /^\d{8}$/.test(compact) ? `+216${compact}` : compact;
   })
-  .pipe(z.string().regex(/^\+216\d{8}$/, 'Enter a Tunisian number: +216 followed by 8 digits'));
+  .pipe(z.string().regex(/^\+216\d{8}$/, VALIDATION.phoneInvalid));

@@ -12,7 +12,10 @@ export const UPLOAD_TIMEOUT_MS = 60_000;
 /** One failing field of a 400 response. */
 export interface ApiIssue {
   path: (string | number)[];
+  /** English; screens translate `code`, or say their own text. */
   message: string;
+  /** The stable key of a shared schema's message, e.g. `validation.note.tooLong`. */
+  code?: string;
 }
 
 export class ApiError extends Error {

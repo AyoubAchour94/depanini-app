@@ -54,7 +54,7 @@ export function CustomerProfileForm({
       {...layout}
       action={
         <>
-          {save.isError ? <SaveError /> : null}
+          {save.isError ? <SaveError error={save.error} /> : null}
           <Button size="big" title={submitTitle} onPress={submit} loading={save.isPending} />
           {footer}
         </>

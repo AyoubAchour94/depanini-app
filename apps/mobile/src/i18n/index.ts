@@ -1,3 +1,4 @@
+import { isValidationKey, validationParams } from '@depanini/shared';
 import i18n, { type TFunction } from 'i18next';
 import { useMemo } from 'react';
 import { initReactI18next, Trans, useTranslation } from 'react-i18next';
@@ -31,6 +32,18 @@ export const currentLanguage = (): string => i18n.language || FALLBACK_LANGUAGE;
 /** `t` bound to the active language, for code that runs outside React (alerts, share text). */
 // eslint-disable-next-line import/no-named-as-default-member -- the default export is the shared instance
 export const translate: TFunction = i18n.t.bind(i18n) as TFunction;
+
+/**
+ * The text of a zod issue message in the active language. The shared schemas
+ * put a stable key (`validation.name.required`) there; a message that is not
+ * one of those keys comes back as it is.
+ */
+export function validationText(message: string): string;
+export function validationText(message: string | undefined): string | undefined;
+export function validationText(message: string | undefined): string | undefined {
+  if (message === undefined || !isValidationKey(message)) return message;
+  return translate(`validation:${message.slice('validation.'.length)}`, validationParams(message));
+}
 
 /**
  * Builds a screen's message object from `t`. The result changes with the

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { apiErrorText } from '@/api/errorText';
 import { useConfirmPayment, useDisputePayment } from '@/api/towRequests';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -112,7 +113,7 @@ export function PaymentPrompt({
       )}
       {failed ? (
         <Text tone={conflict ? 'warning' : 'danger'}>
-          {conflict ? t.paymentAnswered : t.paymentFailed}
+          {conflict ? t.paymentAnswered : apiErrorText(error, t.paymentFailed)}
         </Text>
       ) : null}
     </Card>

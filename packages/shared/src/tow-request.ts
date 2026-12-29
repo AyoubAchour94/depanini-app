@@ -4,11 +4,12 @@ import { truckTypeSchema } from './account';
 import { isInTunisia } from './geo';
 import { paymentSummarySchema } from './payment';
 import { latLngSchema } from './presence';
+import { VALIDATION } from './validation';
 
 /** The kinds of vehicle a customer can have towed. */
 export const VEHICLE_TYPES = ['car', 'suv_van', 'motorcycle'] as const;
 
-export const vehicleTypeSchema = z.enum(VEHICLE_TYPES, 'Choose your vehicle type');
+export const vehicleTypeSchema = z.enum(VEHICLE_TYPES, VALIDATION.vehicleTypeRequired);
 
 export type VehicleType = z.infer<typeof vehicleTypeSchema>;
 
@@ -23,7 +24,7 @@ export const PROBLEM_TYPES = [
   'other',
 ] as const;
 
-export const problemTypeSchema = z.enum(PROBLEM_TYPES, 'Choose the problem');
+export const problemTypeSchema = z.enum(PROBLEM_TYPES, VALIDATION.problemTypeRequired);
 
 export type ProblemType = z.infer<typeof problemTypeSchema>;
 
@@ -62,9 +63,13 @@ export const placeSchema = z
   .object({
     latitude: z.number(),
     longitude: z.number(),
-    address: z.string().trim().min(1, 'Enter an address').max(200, 'Address is too long'),
+    address: z
+      .string()
+      .trim()
+      .min(1, VALIDATION.addressRequired)
+      .max(200, VALIDATION.addressTooLong),
   })
-  .refine(isInTunisia, { message: 'Choose a place in Tunisia', path: ['latitude'] });
+  .refine(isInTunisia, { message: VALIDATION.placeNotInTunisia, path: ['latitude'] });
 
 export type Place = z.infer<typeof placeSchema>;
 
@@ -101,11 +106,11 @@ export const towRequestInputSchema = z.object({
   note: z
     .string()
     .trim()
-    .max(280, 'Note is too long')
+    .max(280, VALIDATION.noteTooLong)
     .transform((note) => note || undefined)
     .optional(),
   /** Whole dinars. */
-  proposedFare: z.number().int('Enter a whole number of dinars').positive('Enter a fare'),
+  proposedFare: z.number().int(VALIDATION.fareWhole).positive(VALIDATION.fareRequired),
 });
 
 export type TowRequestInput = z.input<typeof towRequestInputSchema>;

@@ -8,6 +8,7 @@ import profile from './profile.json';
 import request from './request.json';
 import status from './status.json';
 import trip from './trip.json';
+import validation from './validation.json';
 import verification from './verification.json';
 
 /** Arabic (Modern Standard Arabic), right to left. Same keys as `en`, plus the extra Arabic plural forms. */
@@ -22,5 +23,6 @@ export const ar = {
   request,
   status,
   trip,
+  validation,
   verification,
 };

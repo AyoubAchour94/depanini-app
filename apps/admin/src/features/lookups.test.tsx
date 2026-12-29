@@ -317,7 +317,7 @@ describe('reports queue', () => {
     expect(api.get.mock.calls[0]?.[0]).toContain('status=resolved');
   });
 
-  it('shows the error from the API in the dialog', async () => {
+  it('shows the API error in the dialog, in the active language', async () => {
     const { ApiError } = await import('../api/client');
     const api = createFakeApi({
       get: () => ({ items: [report()], nextCursor: null }),
@@ -331,7 +331,7 @@ describe('reports queue', () => {
     await userEvent.type(within(dialog).getByLabelText(/Resolution note/), 'Done');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm resolution' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'This report is already resolved',
+      'This item changed since you opened it. Reload the page and try again.',
     );
   });
 });

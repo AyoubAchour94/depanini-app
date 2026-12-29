@@ -42,8 +42,6 @@
   "reject": {
     "title": "Refuser {{name}} ?",
     "reasonLabel": "Motif (affiché au dépanneur)",
-    "confirm": "Confirmer le refus",
-    "reasonRequired": "Indiquez un motif",
-    "reasonTooLong": "Le motif est trop long"
+    "confirm": "Confirmer le refus"
   }
 }

@@ -20,6 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/api/client';
+import { apiErrorText } from '@/api/errorText';
 import { useAdvanceJob, useCancelJob, useCompleteJob, useDriverJob } from '@/api/driver';
 import { MapScreen } from '@/features/map/MapScreen';
 import { shortAddress } from '@/features/places/address';
@@ -174,7 +175,9 @@ export function JobScreen() {
             ) : null}
             {(advance.isError || complete.isError) && !conflict ? (
               <Text variant="caption" tone="danger">
-                {complete.isError ? t.completeFailed : t.stageFailed}
+                {complete.isError
+                  ? apiErrorText(complete.error, t.completeFailed)
+                  : apiErrorText(advance.error, t.stageFailed)}
               </Text>
             ) : null}
             <Button
@@ -245,7 +248,7 @@ export function JobScreen() {
                 />
                 {cancel.isError ? (
                   <Text variant="caption" tone="danger">
-                    {t.cancelJobFailed}
+                    {apiErrorText(cancel.error, t.cancelJobFailed)}
                   </Text>
                 ) : null}
                 <Button

@@ -42,8 +42,6 @@
   "reject": {
     "title": "Reject {{name}}?",
     "reasonLabel": "Reason (shown to the driver)",
-    "confirm": "Confirm rejection",
-    "reasonRequired": "Give a reason",
-    "reasonTooLong": "Reason is too long"
+    "confirm": "Confirm rejection"
   }
 }
