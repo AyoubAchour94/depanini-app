@@ -3,7 +3,7 @@ import { VALIDATION, VALIDATION_MESSAGES_EN } from '@depanini/shared';
 import { LANGUAGE_CODES } from './languages';
 import { resources } from './locales';
 
-import { i18n, validationText } from '.';
+import { i18n, translate, validationText } from '.';
 
 describe('shared validation messages', () => {
   afterEach(async () => {
@@ -32,20 +32,20 @@ describe('shared validation messages', () => {
   it('says the English sentence of the shared map in English', () => {
     for (const key of Object.values(VALIDATION)) {
       const english = VALIDATION_MESSAGES_EN[key].replace('{max}', '5');
-      expect(validationText(key)).toBe(english);
+      expect(validationText(translate, key)).toBe(english);
     }
   });
 
   it('says a key in the active language, with its values', async () => {
     await i18n.changeLanguage('fr');
-    expect(validationText(VALIDATION.nameRequired)).toBe('Indiquez votre nom');
-    expect(validationText(VALIDATION.tagsMax)).toBe('Choisissez 5 étiquettes au plus');
+    expect(validationText(translate, VALIDATION.nameRequired)).toBe('Indiquez votre nom');
+    expect(validationText(translate, VALIDATION.tagsMax)).toBe('Choisissez 5 étiquettes au plus');
     await i18n.changeLanguage('ar');
-    expect(validationText(VALIDATION.nameRequired)).toBe('أدخل اسمك');
+    expect(validationText(translate, VALIDATION.nameRequired)).toBe('أدخل اسمك');
   });
 
   it('keeps a message that is not a shared key', () => {
-    expect(validationText('Invalid input')).toBe('Invalid input');
-    expect(validationText(undefined)).toBeUndefined();
+    expect(validationText(translate, 'Invalid input')).toBe('Invalid input');
+    expect(validationText(translate, undefined)).toBeUndefined();
   });
 });

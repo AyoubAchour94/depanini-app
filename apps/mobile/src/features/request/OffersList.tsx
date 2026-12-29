@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client';
 import { apiErrorText } from '@/api/errorText';
 import { useAcceptOffer, useDeclineOffer, useOffers } from '@/api/towRequests';
 import { RatingBadge } from '@/features/trip/RatingBadge';
+import { useTranslation } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
@@ -25,6 +26,7 @@ import { truckTypeLabel } from './truck';
  */
 export function OffersList({ request, focused }: { request: TowRequest; focused: boolean }) {
   const t = useRequestStrings();
+  const { t: tr } = useTranslation();
   const theme = useTheme();
   const offers = useOffers(request.id, { poll: focused });
   const accept = useAcceptOffer();
@@ -82,7 +84,7 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
                       <Text tone="muted"> · </Text>
                     </>
                   ) : null}
-                  <Text tone="muted">{truckTypeLabel(offer.driver.truckType)}</Text>
+                  <Text tone="muted">{truckTypeLabel(tr, offer.driver.truckType)}</Text>
                 </View>
               </View>
               <View style={styles.price}>

@@ -20,5 +20,5 @@ export function apiErrorText(error: unknown, fallback: string): string {
   const key = error.code && CODE_KEYS.get(error.code);
   if (key) return translate(key);
   const field = error.issues.find((issue) => issue.code && isValidationKey(issue.code));
-  return field?.code ? validationText(field.code) : fallback;
+  return field?.code ? validationText(translate, field.code) : fallback;
 }

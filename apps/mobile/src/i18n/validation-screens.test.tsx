@@ -1,6 +1,6 @@
-import { VALIDATION_MESSAGES_EN } from '@depanini/shared';
+import { RATE_LIMITED, VALIDATION_MESSAGES_EN } from '@depanini/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
 import { signUp } from '@/auth/firebase-auth';
@@ -124,5 +124,67 @@ describe('validation messages on French screens', () => {
     expect(screen.getByText('Choisissez votre type de véhicule')).toBeOnTheScreen();
     expect(screen.getByText('Choisissez le problème')).toBeOnTheScreen();
     expectNoEnglishValidation();
+  });
+});
+
+describe('a visible error after a language switch', () => {
+  const switchTo = (language: 'en' | 'ar') => act(() => i18n.changeLanguage(language));
+
+  it('profile fields', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(me));
+    await renderScreen(<ProfileScreen />);
+    await fireEvent.changeText(screen.getByDisplayValue('Amira'), '');
+    await fireEvent.changeText(screen.getByLabelText('Téléphone'), '123');
+    await fireEvent.press(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(screen.getByText('Indiquez votre nom')).toBeOnTheScreen();
+
+    await switchTo('ar');
+
+    expect(screen.queryByText('Indiquez votre nom')).toBeNull();
+    expect(screen.getByText(i18n.t('validation:name.required'))).toBeOnTheScreen();
+    expect(screen.getByText(i18n.t('validation:phone.invalid'))).toBeOnTheScreen();
+  });
+
+  it('truck fields and truck types of driver onboarding', async () => {
+    variant.isDriverApp = true;
+    await renderScreen(<OnboardingScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Nom complet'), 'Karim');
+    await fireEvent.changeText(screen.getByLabelText('Téléphone'), '55666777');
+    await fireEvent.press(screen.getByRole('button', { name: 'Suivant' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Terminer' }));
+    expect(screen.getByRole('radio', { name: 'Plateau' })).toBeOnTheScreen();
+
+    await switchTo('en');
+
+    expect(screen.getByText('Choose your truck type')).toBeOnTheScreen();
+    expect(screen.getByText('Enter your plate number')).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Flatbed' })).toBeOnTheScreen();
+  });
+
+  it('a refused save', async () => {
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ code: RATE_LIMITED }, { status: 429 }));
+    await renderScreen(<OnboardingScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Nom complet'), 'Amira');
+    await fireEvent.changeText(screen.getByLabelText('Téléphone'), '22333444');
+    await fireEvent.press(screen.getByRole('button', { name: 'Continuer' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('common:errors.rateLimited'));
+
+    await switchTo('en');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Too many requests. Wait a moment, then try again.',
+    );
+  });
+
+  it('request details', async () => {
+    await renderScreen(<DetailsStep onConfirm={jest.fn()} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Suivant' }));
+
+    await switchTo('en');
+
+    expect(screen.getByText('Choose your vehicle type')).toBeOnTheScreen();
+    expect(screen.getByText('Choose the problem')).toBeOnTheScreen();
   });
 });

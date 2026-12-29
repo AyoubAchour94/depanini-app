@@ -66,7 +66,7 @@ export function AccountScreen() {
                   : '…'}
             </Text>
             {profile ? <Text tone="muted">{formatPhone(profile.phone)}</Text> : null}
-            {driverProfile ? <Text tone="muted">{describeTruck(driverProfile)}</Text> : null}
+            {driverProfile ? <Text tone="muted">{describeTruck(tr, driverProfile)}</Text> : null}
             {me.isError ? <Text tone="danger">{tr('account:loadFailed')}</Text> : null}
           </View>
         </View>

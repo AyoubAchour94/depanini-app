@@ -34,15 +34,15 @@ export const currentLanguage = (): string => i18n.language || FALLBACK_LANGUAGE;
 export const translate: TFunction = i18n.t.bind(i18n) as TFunction;
 
 /**
- * The text of a zod issue message in the active language. The shared schemas
+ * The text of a zod issue message in the language of `t`. The shared schemas
  * put a stable key (`validation.name.required`) there; a message that is not
  * one of those keys comes back as it is.
  */
-export function validationText(message: string): string;
-export function validationText(message: string | undefined): string | undefined;
-export function validationText(message: string | undefined): string | undefined {
+export function validationText(t: TFunction, message: string): string;
+export function validationText(t: TFunction, message: string | undefined): string | undefined;
+export function validationText(t: TFunction, message: string | undefined): string | undefined {
   if (message === undefined || !isValidationKey(message)) return message;
-  return translate(`validation:${message.slice('validation.'.length)}`, validationParams(message));
+  return t(`validation:${message.slice('validation.'.length)}`, validationParams(message));
 }
 
 /**

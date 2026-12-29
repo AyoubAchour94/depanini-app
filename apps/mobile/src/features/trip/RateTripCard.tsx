@@ -12,7 +12,7 @@ import { apiErrorText } from '@/api/errorText';
 import { useMyRating, useSubmitRating } from '@/api/towRequests';
 import { useDriverStrings } from '@/features/driver/strings';
 import { useRequestStrings } from '@/features/request/strings';
-import { validationText } from '@/i18n';
+import { translate, validationText } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -79,7 +79,7 @@ export function RateTripCard({ side, requestId }: { side: RatingSide; requestId:
     const parsed = schema.safeParse({ stars: stars || undefined, tags, comment });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      if (issue?.message === VALIDATION.tagsMax) setHint(validationText(issue.message));
+      if (issue?.message === VALIDATION.tagsMax) setHint(validationText(translate, issue.message));
       else setHint(issue?.path[0] === 'tags' ? t.tagsRequired : t.pickStars);
       return;
     }

@@ -10,7 +10,7 @@ import { useContext, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import { validationText } from '@/i18n';
+import { useTranslation, validationText } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { ChoiceField } from '@/ui/ChoiceField';
@@ -36,6 +36,7 @@ interface DetailsStepProps {
 /** Third step of a tow request: which vehicle, what went wrong, and an optional note. */
 export function DetailsStep({ initial, onConfirm }: DetailsStepProps) {
   const t = useRequestStrings();
+  const { t: tr } = useTranslation();
   const vehicleOptions = VEHICLE_TYPES.map((value) => ({ value, label: t.vehicleOptions[value] }));
   const problemOptions = PROBLEM_TYPES.map((value) => ({ value, label: t.problemOptions[value] }));
   const theme = useTheme();
@@ -73,7 +74,7 @@ export function DetailsStep({ initial, onConfirm }: DetailsStepProps) {
           onChange={setVehicleType}
           error={
             submitted && !vehicle.success
-              ? validationText(vehicle.error.issues[0]?.message)
+              ? validationText(tr, vehicle.error.issues[0]?.message)
               : undefined
           }
         />
@@ -85,7 +86,7 @@ export function DetailsStep({ initial, onConfirm }: DetailsStepProps) {
           onChange={setProblemType}
           error={
             submitted && !problem.success
-              ? validationText(problem.error.issues[0]?.message)
+              ? validationText(tr, problem.error.issues[0]?.message)
               : undefined
           }
         />

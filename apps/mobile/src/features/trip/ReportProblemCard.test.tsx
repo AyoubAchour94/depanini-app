@@ -1,7 +1,8 @@
 import type { Report, TowRequest } from '@depanini/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+import { i18n } from '@/i18n';
 import { createTestQueryClient } from '@/test/queryClient';
 
 import { canReport, ReportProblemCard } from './ReportProblemCard';
@@ -65,6 +66,8 @@ async function renderCard(request: TowRequest = trip()) {
 
 const link = () => screen.queryByRole('button', { name: 'Report a problem with this trip' });
 
+afterEach(() => i18n.changeLanguage('en'));
+
 describe('canReport', () => {
   const now = Date.parse('2026-02-01T00:00:00.000Z');
 
@@ -87,6 +90,23 @@ describe('canReport', () => {
 });
 
 describe('ReportProblemCard', () => {
+  it('rewrites a visible error when the language changes, and keeps the admin note', async () => {
+    reports = [report({ status: 'resolved', resolutionNote: 'Refunded' })];
+    await renderCard();
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Report a problem with this trip' }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Send report' }));
+    expect(await screen.findByText('Choose a category')).toBeOnTheScreen();
+
+    await act(() => i18n.changeLanguage('fr'));
+
+    expect(screen.queryByText('Choose a category')).toBeNull();
+    expect(screen.getByText(i18n.t('validation:category.required'))).toBeOnTheScreen();
+    // What the admin wrote stays as written.
+    expect(screen.getByText(/Refunded/)).toBeOnTheScreen();
+  });
+
   it('shows the link on a recent completed or cancelled trip', async () => {
     await renderCard();
     expect(

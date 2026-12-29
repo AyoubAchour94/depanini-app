@@ -5,6 +5,7 @@ import { i18n } from '@/i18n';
 import { LANGUAGE_PREFERENCE_KEY, LanguageProvider } from '@/i18n/language';
 import { renderWithI18n } from '@/test/render';
 import { THEME_PREFERENCE_KEY, ThemeProvider } from '@/theme/theme';
+import { variant } from '@/variant/variant';
 
 import { AccountScreen } from './AccountScreen';
 
@@ -13,8 +14,13 @@ jest.mock('expo-localization', () => ({
   getLocales: () => mockDeviceLanguages.map((languageCode) => ({ languageCode })),
 }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+// The same object on every render, like the query cache's data.
+let mockMe: object | undefined;
 jest.mock('@/api/me', () => ({
-  useMe: () => ({ data: undefined, isError: false }),
+  useMe: () => ({ data: mockMe, isError: false }),
+}));
+jest.mock('@/variant/variant', () => ({
+  variant: { isDriverApp: false, brandColor: '#1D4ED8', appName: 'Depanini' },
 }));
 jest.mock('@/auth/useSignOut', () => ({
   useSignOut: () => ({ mutate: jest.fn(), isPending: false }),
@@ -30,6 +36,8 @@ jest.mock('@/i18n/direction', () => ({
 beforeEach(async () => {
   mockApplyDirection.mockClear();
   mockDeviceLanguages = ['en'];
+  mockMe = undefined;
+  variant.isDriverApp = false;
   await AsyncStorage.clear();
 });
 
@@ -80,6 +88,32 @@ describe('AccountScreen language setting', () => {
       expect(language().getByRole('radio', { name })).toBeOnTheScreen();
     }
     expect(language().getByRole('radio', { name: 'System' })).toBeChecked();
+  });
+
+  it('rewrites the truck of the driver at once when the language changes', async () => {
+    variant.isDriverApp = true;
+    mockMe = {
+      email: 'driver@example.com',
+      driverProfile: {
+        fullName: 'Karim',
+        phone: '+21655666777',
+        truckType: 'flatbed',
+        plateNumber: '123 TU 4567',
+      },
+    };
+    await renderScreen();
+    expect(screen.getByText('Flatbed · 123 TU 4567')).toBeOnTheScreen();
+
+    await fireEvent.press(language().getByRole('radio', { name: 'Français' }));
+    expect(screen.getByText('Plateau · 123 TU 4567')).toBeOnTheScreen();
+
+    const french = within(screen.getByLabelText('Langue'));
+    await fireEvent.press(french.getByRole('radio', { name: 'العربية' }));
+    expect(screen.getByText('مسطحة · 123 TU 4567')).toBeOnTheScreen();
+
+    const arabic = within(screen.getByLabelText('اللغة'));
+    await fireEvent.press(arabic.getByRole('radio', { name: 'English' }));
+    expect(screen.getByText('Flatbed · 123 TU 4567')).toBeOnTheScreen();
   });
 
   it('saves the chosen language on the device and applies it', async () => {

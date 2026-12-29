@@ -3,6 +3,7 @@ import { Slot } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { Alert, Text } from 'react-native';
 
+import { i18n } from '@/i18n';
 import { createTestQueryClient } from '@/test/queryClient';
 
 import { ActiveRequestScreen } from './ActiveRequestScreen';
@@ -110,6 +111,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+afterEach(() => i18n.changeLanguage('en'));
+
 describe('assigned trip', () => {
   it('shows the pickup and the truck, and moves the truck as the position updates', async () => {
     active = { ...assigned, tripStage: 'en_route', driverLocation: truckAt(36.7), etaMin: 12 };
@@ -169,6 +172,17 @@ describe('assigned trip', () => {
     await act(async () => jest.advanceTimersByTime(10_000));
     expect(await screen.findByText('14 min to drop-off')).toBeOnTheScreen();
     expect(markers().map((m: { id: string }) => m.id)).toEqual(['dropoff', 'truck']);
+  });
+
+  it('rewrites the minutes unit when the language changes', async () => {
+    active = { ...assigned, tripStage: 'en_route', etaMin: 7 };
+    await renderScreen();
+    await screen.findByText('Arriving in ~7 min');
+
+    await act(() => i18n.changeLanguage('ar'));
+
+    expect(screen.queryByText('min')).toBeNull();
+    expect(screen.getByText('د')).toBeOnTheScreen();
   });
 
   it('lists the stages reached with their times', async () => {

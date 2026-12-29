@@ -13,7 +13,7 @@ import { StyleSheet, View } from 'react-native';
 import { ApiError } from '@/api/client';
 import { apiErrorText } from '@/api/errorText';
 import { useSubmitReport, useTripReports } from '@/api/reports';
-import { validationText } from '@/i18n';
+import { useTranslation, validationText } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { ChoiceField } from '@/ui/ChoiceField';
@@ -45,6 +45,7 @@ export function canReport(request: Pick<TowRequest, 'status' | 'completedAt'>, n
  */
 export function ReportProblemCard({ request }: { request: TowRequest }) {
   const t = useTripStrings();
+  const { t: tr } = useTranslation();
   const categoryOptions = REPORT_CATEGORIES.map((value) => ({
     value,
     label: t.reportCategories[value],
@@ -57,6 +58,7 @@ export function ReportProblemCard({ request }: { request: TowRequest }) {
   const [sent, setSent] = useState(false);
   const [category, setCategory] = useState<ReportCategory>();
   const [note, setNote] = useState('');
+  // Message keys, translated at render.
   const [errors, setErrors] = useState<{ category?: string; note?: string }>({});
 
   if (!eligible) return null;
@@ -69,7 +71,7 @@ export function ReportProblemCard({ request }: { request: TowRequest }) {
     const parsed = reportInputSchema.safeParse({ category, note });
     if (!parsed.success) {
       const field = (name: string) =>
-        validationText(parsed.error.issues.find((issue) => issue.path[0] === name)?.message);
+        parsed.error.issues.find((issue) => issue.path[0] === name)?.message;
       setErrors({ category: field('category'), note: field('note') });
       return;
     }
@@ -120,7 +122,7 @@ export function ReportProblemCard({ request }: { request: TowRequest }) {
               setCategory(value);
               setErrors((current) => ({ ...current, category: undefined }));
             }}
-            error={errors.category}
+            error={validationText(tr, errors.category)}
             wrap
           />
           <TextField
@@ -133,7 +135,7 @@ export function ReportProblemCard({ request }: { request: TowRequest }) {
             maxLength={MAX_REPORT_NOTE_LENGTH}
             multiline
             editable={!submit.isPending}
-            error={errors.note}
+            error={validationText(tr, errors.note)}
           />
           <Text variant="caption" tone="muted" style={styles.counter}>
             {t.reportNoteCounter(note.length, MAX_REPORT_NOTE_LENGTH)}
