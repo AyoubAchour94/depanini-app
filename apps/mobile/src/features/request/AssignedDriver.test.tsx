@@ -1,8 +1,9 @@
 import type { TowRequest } from '@depanini/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 
+import { i18n } from '@/i18n';
 import { createTestQueryClient } from '@/test/queryClient';
 
 import { AssignedDriver } from './AssignedDriver';
@@ -34,6 +35,16 @@ const withContact = {
 } as const;
 
 describe('AssignedDriver', () => {
+  it('rewrites the truck type when the language changes', async () => {
+    await render(<AssignedDriver request={request(withContact)} />);
+    expect(screen.getByText('Wheel-lift')).toBeOnTheScreen();
+
+    await act(() => i18n.changeLanguage('fr'));
+
+    expect(screen.getByText('Lève-roues')).toBeOnTheScreen();
+    await act(() => i18n.changeLanguage('en'));
+  });
+
   it('has a Call button with the formatted phone, and the plate', async () => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue();
     await render(<AssignedDriver request={request(withContact)} />);

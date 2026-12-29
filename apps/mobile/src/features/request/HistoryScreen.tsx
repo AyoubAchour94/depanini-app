@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n';
 import { formatDateTime } from '@/i18n/format';
 import type { TowRequest } from '@depanini/shared';
 import { router } from 'expo-router';
@@ -70,6 +71,7 @@ export function HistoryScreen() {
 
 function HistoryRow({ request }: { request: TowRequest }) {
   const t = useRequestStrings();
+  const { i18n } = useTranslation();
   const theme = useTheme();
   const fare =
     request.status === 'completed'
@@ -92,7 +94,7 @@ function HistoryRow({ request }: { request: TowRequest }) {
     >
       <View style={styles.rowHeader}>
         <Text variant="caption" tone="muted">
-          {formatDateTime(request.createdAt)}
+          {formatDateTime(request.createdAt, i18n.language)}
         </Text>
         <StatusBadge status={request.status} />
       </View>

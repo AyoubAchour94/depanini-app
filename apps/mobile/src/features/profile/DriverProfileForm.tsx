@@ -8,7 +8,7 @@ import { type ReactNode, useState } from 'react';
 
 import { useSaveDriverProfile } from '@/api/me';
 import { AuthLayout, type AuthLayoutProps } from '@/features/auth/AuthLayout';
-import { useTranslation } from '@/i18n';
+import { useTranslation, validationText } from '@/i18n';
 import { Button } from '@/ui/Button';
 import { ChoiceField } from '@/ui/ChoiceField';
 import { Text } from '@/ui/Text';
@@ -111,16 +111,16 @@ export function DriverProfileForm({
         <>
           <ChoiceField
             label={t('profile:truckType')}
-            options={truckTypeOptions()}
+            options={truckTypeOptions(t)}
             value={truckType}
             onChange={setTruckType}
-            error={errors.truckType}
+            error={validationText(t, errors.truckType)}
           />
           <TextField
             label={t('profile:plateNumber')}
             value={plateNumber}
             onChangeText={setPlateNumber}
-            error={errors.plateNumber}
+            error={validationText(t, errors.plateNumber)}
             placeholder={t('profile:platePlaceholder')}
             autoCapitalize="characters"
             autoCorrect={false}

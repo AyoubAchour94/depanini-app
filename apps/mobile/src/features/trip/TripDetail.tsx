@@ -6,6 +6,8 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { ApiError } from '@/api/client';
 import { useReceipt } from '@/api/receipt';
 import { PlaceRow, StatusBadge } from '@/features/request/RequestSummary';
+import { useRequestStrings } from '@/features/request/strings';
+import { useTranslation } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -113,6 +115,8 @@ export function ReceiptCard({ requestId }: { requestId: string }) {
 
 export function ReceiptView({ receipt }: { receipt: Receipt }) {
   const t = useTripStrings();
+  const requestStrings = useRequestStrings();
+  const { t: tr, i18n } = useTranslation();
   const [note, setNote] = useState<'copied' | 'failed'>();
   const [sharing, setSharing] = useState(false);
 
@@ -133,12 +137,12 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
       <Text variant="heading">{t.receiptTitle}</Text>
       <Field label={t.receiptNumber} value={receipt.receiptNo} />
       <Field label={t.receiptDate} value={t.dateTime(receipt.completedAt)} />
-      <Field label={t.vehicleLabel} value={vehicleSummary(receipt)} />
-      <Field label={t.distanceLabel} value={formatKilometres(receipt.distanceM)} />
-      <Field label={t.driverLabel} value={driverWithTruck(receipt.driver)} />
+      <Field label={t.vehicleLabel} value={vehicleSummary(requestStrings, receipt)} />
+      <Field label={t.distanceLabel} value={formatKilometres(receipt.distanceM, i18n.language)} />
+      <Field label={t.driverLabel} value={driverWithTruck(tr, receipt.driver)} />
       <Field label={t.customerLabel} value={receipt.customer.fullName} />
       <Divider />
-      <Field label={t.paidInCash} value={formatTnd(receipt.agreedFare)} strong />
+      <Field label={t.paidInCash} value={formatTnd(receipt.agreedFare, i18n.language)} strong />
       {note ? (
         <Text tone={note === 'copied' ? 'success' : 'danger'}>
           {note === 'copied' ? t.copied : t.shareFailed}

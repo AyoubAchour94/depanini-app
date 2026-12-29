@@ -5,14 +5,13 @@ import { useTranslation, validationText } from '@/i18n';
 import { Text } from '@/ui/Text';
 import { TextField } from '@/ui/TextField';
 
-/** Validation messages by field name. */
+/** Validation message keys by field name; translated at render, so they follow a language switch. */
 export type FieldErrors<Field extends string> = Partial<Record<Field, string>>;
 
 /** The first message per field from a failed parse of a form's schema. */
 export function fieldErrorsOf<Field extends string>(error: z.ZodError): FieldErrors<Field> {
   const errors: FieldErrors<Field> = {};
-  for (const issue of error.issues)
-    errors[String(issue.path[0]) as Field] ??= validationText(issue.message);
+  for (const issue of error.issues) errors[String(issue.path[0]) as Field] ??= issue.message;
   return errors;
 }
 
@@ -41,7 +40,7 @@ export function PersonalFields({
         label={t('profile:fullName')}
         value={fullName}
         onChangeText={onChangeFullName}
-        error={errors.fullName}
+        error={validationText(t, errors.fullName)}
         autoComplete="name"
         textContentType="name"
       />
@@ -49,7 +48,7 @@ export function PersonalFields({
         label={t('profile:phone')}
         value={phone}
         onChangeText={onChangePhone}
-        error={errors.phone}
+        error={validationText(t, errors.phone)}
         placeholder={t('profile:phonePlaceholder')}
         keyboardType="phone-pad"
         autoComplete="tel"

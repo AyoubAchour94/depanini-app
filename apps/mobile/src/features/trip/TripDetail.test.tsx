@@ -1,8 +1,9 @@
 import type { TowRequest } from '@depanini/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, Share } from 'react-native';
 
+import { i18n } from '@/i18n';
 import { createTestQueryClient } from '@/test/queryClient';
 
 import { shareText } from './share';
@@ -90,6 +91,20 @@ describe('TripDetail', () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain(
       `http://api.test/tow-requests/${ID}/receipt`,
     );
+  });
+
+  it('rewrites the receipt when the language changes', async () => {
+    mockReceipt();
+    await renderDetail();
+    expect(await screen.findByText('Sami Trabelsi (Wheel-lift)')).toBeOnTheScreen();
+    expect(screen.getByText('12.5 km')).toBeOnTheScreen();
+
+    await act(() => i18n.changeLanguage('fr'));
+
+    expect(screen.getByText('Sami Trabelsi (Lève-roues)')).toBeOnTheScreen();
+    expect(screen.getByText('12,5 km')).toBeOnTheScreen();
+    expect(screen.queryByText('Car · Battery')).toBeNull();
+    await act(() => i18n.changeLanguage('en'));
   });
 
   it('has no receipt for a cancelled trip', async () => {

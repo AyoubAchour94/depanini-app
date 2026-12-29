@@ -2,6 +2,7 @@ import type { TowRequest, TripStage } from '@depanini/shared';
 import { StyleSheet, View } from 'react-native';
 
 import type { MapMarker } from '@/features/map/map-props';
+import { useTranslation } from '@/i18n';
 import { minutesUnit } from '@/i18n/format';
 import { useTheme } from '@/theme/theme';
 import { Card } from '@/ui/Card';
@@ -42,6 +43,7 @@ const STAGE_PROGRESS: Record<TripStage, number> = {
 /** Where the trip is, how long until the truck gets to the next place, and the four stages. */
 export function TripStatus({ request }: { request: TowRequest }) {
   const t = useRequestStrings();
+  const { t: tr } = useTranslation();
   const stage: TripStage = request.tripStage ?? 'accepted';
   const { etaMin } = request;
   const showEta = Boolean(etaMin) && stage !== 'arrived';
@@ -56,7 +58,7 @@ export function TripStatus({ request }: { request: TowRequest }) {
             </Text>
           ) : null}
         </View>
-        {showEta ? <Num size="figure" value={etaMin!} unit={minutesUnit()} /> : null}
+        {showEta ? <Num size="figure" value={etaMin!} unit={minutesUnit(tr)} /> : null}
       </View>
       <StageBar
         stages={[t.timeline.accepted, t.timeline.enRoute, t.timeline.arrived, t.timeline.towing]}

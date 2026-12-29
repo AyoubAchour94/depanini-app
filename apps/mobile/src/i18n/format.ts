@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+
 import { currentLanguage, translate } from '.';
 
 /**
@@ -49,8 +51,8 @@ export function formatMinutes(minutes: number, locale = currentLanguage()): stri
 }
 
 /** The unit of `formatMinutes` alone, e.g. "min", for a `Num` that sets the unit smaller. */
-export function minutesUnit(): string {
-  return translate('common:duration.minutes', { value: '' }).trim();
+export function minutesUnit(t: TFunction): string {
+  return t('common:duration.minutes', { value: '' }).trim();
 }
 
 /** A plain number with fixed decimals, for ratings and sizes. */
