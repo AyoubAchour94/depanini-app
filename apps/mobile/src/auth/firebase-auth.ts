@@ -26,7 +26,7 @@ import {
   type ProviderResult,
   toAuthUser,
 } from './auth-user';
-import { endGoogleSession, requestGoogleIdToken } from './google-session';
+import { endGoogleSession, requestGoogleSignIn } from './google-session';
 
 export type { AuthUser };
 
@@ -60,9 +60,9 @@ export async function signUp(email: string, password: string): Promise<void> {
 
 /** Signs in with a Google account, creating the Firebase user the first time. */
 export async function signInWithGoogle(): Promise<ProviderResult> {
-  const idToken = await requestGoogleIdToken();
-  if (!idToken) return 'cancelled';
-  await signInWithCredential(auth(), GoogleAuthProvider.credential(idToken));
+  const google = await requestGoogleSignIn();
+  if (!google) return 'cancelled';
+  await signInWithCredential(auth(), GoogleAuthProvider.credential(google.idToken));
   return 'done';
 }
 
@@ -100,20 +100,22 @@ export async function reauthenticate(password: string): Promise<void> {
   );
 }
 
-/** {@link reauthenticate} for an account without a password: they choose their Google account again. */
+/** {@link reauthenticate} by choosing their Google account again. */
 export async function reauthenticateWithGoogle(): Promise<ProviderResult> {
   const user = currentUserOrThrow();
-  const idToken = await requestGoogleIdToken();
-  if (!idToken) return 'cancelled';
-  await reauthenticateWithCredential(user, GoogleAuthProvider.credential(idToken));
+  const google = await requestGoogleSignIn();
+  if (!google) return 'cancelled';
+  refuseOtherAccount(user, 'google.com', google.user);
+  await reauthenticateWithCredential(user, GoogleAuthProvider.credential(google.idToken));
   return 'done';
 }
 
-/** {@link reauthenticate} for an account without a password: they confirm with Apple again. */
+/** {@link reauthenticate} by confirming with Apple again. */
 export async function reauthenticateWithApple(): Promise<AppleConfirmation> {
   const user = currentUserOrThrow();
   const apple = await requestAppleSignIn();
   if (!apple) return { result: 'cancelled' };
+  refuseOtherAccount(user, 'apple.com', apple.user);
   await reauthenticateWithCredential(user, appleCredential(apple));
   return { result: 'done', authorizationCode: apple.authorizationCode };
 }
@@ -128,8 +130,9 @@ export async function reauthenticateWithApple(): Promise<AppleConfirmation> {
  */
 export async function revokeAppleAccess(authorizationCode: string | undefined): Promise<void> {
   // The Auth emulator's stand-in for Apple gives no code: there is no access to end.
-  if (!authorizationCode) return;
+  if (!authorizationCode && env.authEmulatorUrl) return;
   try {
+    if (!authorizationCode) throw new Error('Apple returned no authorization code to revoke with');
     await revokeToken(auth(), authorizationCode);
   } catch (error) {
     if (__DEV__) console.warn('Could not revoke the Apple access', error);
@@ -141,6 +144,21 @@ export async function revokeAppleAccess(authorizationCode: string | undefined): 
 export async function deleteCurrentUser(): Promise<void> {
   await deleteUser(currentUserOrThrow());
   await endGoogleSession();
+}
+
+/**
+ * Stops at another Google or Apple account before Firebase hears of it. Firebase refuses it as
+ * well, but may first create a user for that account, which nobody asked for.
+ */
+function refuseOtherAccount(
+  { providerData }: ReturnType<typeof currentUserOrThrow>,
+  providerId: string,
+  account: string,
+) {
+  const linked = providerData.find((provider) => provider.providerId === providerId);
+  if (linked && linked.uid !== account) {
+    throw Object.assign(new Error('Another account was chosen'), { code: 'auth/user-mismatch' });
+  }
 }
 
 function appleCredential({ idToken, rawNonce, fullName }: AppleSignIn) {
