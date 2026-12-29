@@ -143,7 +143,7 @@ A fixed reason attached to a rating, stored as a snake-case id; the app shows th
 Someone's average stars (one decimal) and number of ratings, shown on offer cards and nearby requests. Below 3 ratings the average is not sent and the app shows "New".
 
 **Push notification**:
-A message the API sends to a user's phone through FCM when the app is not open, for example a new offer or a trip change. It carries a kind and the request id so a tap opens the right screen. Nobody gets one while their app has a live connection. Delivery is best effort.
+A message the API sends to a user's phone through FCM when the app is not open, for example a new offer or a trip change. It carries a kind and the request id so a tap opens the right screen, and the recipient's account id so the app ignores one meant for another account. Nobody gets one while their app has a live connection. Delivery is best effort.
 
 **Device token**:
 The native FCM or APNs address of one app install, registered with the API by the signed-in user together with the platform and which app (customer or driver) it is. Pushes go to the user's tokens.

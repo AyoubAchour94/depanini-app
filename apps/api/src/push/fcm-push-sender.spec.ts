@@ -3,11 +3,12 @@ import { ANDROID_CHANNEL_ID, FcmPushSender, type MessagingClient } from './fcm-p
 
 const requestId = '4a4cbd7c-6cb8-4a6a-8f4d-3a8d7b0cf2f1';
 const offerId = '0d4d9a33-0a53-4d44-8a43-7ad2f3b6c1de';
+const recipientId = '3e8f1d6a-2b4c-4d5e-8f70-91a2b3c4d5e6';
 
 const message: PushMessage = {
   title: 'New offer',
   body: 'A driver offered 40 TND.',
-  data: { kind: 'offer_received', requestId, offerId },
+  data: { kind: 'offer_received', requestId, offerId, recipientId },
   collapseKey: `offer:${requestId}`,
 };
 
@@ -34,7 +35,7 @@ describe('FcmPushSender', () => {
     const sent = messaging.sendEachForMulticast.mock.calls[0]![0];
     expect(sent.tokens).toEqual(['t1', 't2']);
     expect(sent.notification).toEqual({ title: 'New offer', body: 'A driver offered 40 TND.' });
-    expect(sent.data).toEqual({ kind: 'offer_received', requestId, offerId });
+    expect(sent.data).toEqual({ kind: 'offer_received', requestId, offerId, recipientId });
     expect(sent.android).toEqual({
       priority: 'high',
       collapseKey: `offer:${requestId}`,

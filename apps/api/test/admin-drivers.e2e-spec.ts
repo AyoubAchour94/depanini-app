@@ -104,8 +104,13 @@ describe('admin: guard, driver review, files and audit log (e2e)', () => {
     api('post', `/admin/drivers/${id}/review`, token).send(body);
   const pushKinds = async (token: string): Promise<PushKind[]> => {
     await app.get(NotificationsService).flush();
-    const res = await api('get', `/dev/push-inbox?userId=${await userId(token)}`).expect(200);
-    return (res.body as { data: unknown }[]).map((push) => pushDataSchema.parse(push.data).kind);
+    const id = await userId(token);
+    const res = await api('get', `/dev/push-inbox?userId=${id}`).expect(200);
+    return (res.body as { data: unknown }[]).map((push) => {
+      const data = pushDataSchema.parse(push.data);
+      expect(data.recipientId).toBe(id);
+      return data.kind;
+    });
   };
   const audit = async () =>
     auditPageSchema.parse((await api('get', '/admin/audit', root).expect(200)).body);

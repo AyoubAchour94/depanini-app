@@ -36,7 +36,7 @@ interface InboxPush {
   title: string;
   body: string;
   collapseKey: string;
-  data: { kind: PushKind; requestId: string; offerId?: string };
+  data: { kind: PushKind; requestId: string; offerId?: string; recipientId?: string };
 }
 
 describe('push notifications (e2e)', () => {
@@ -80,14 +80,20 @@ describe('push notifications (e2e)', () => {
     api('put', '/me/devices', token)
       .send({ token: deviceToken, platform: 'android', appVariant })
       .expect(204);
-  /** Every push to this person's devices, oldest first, each validated. */
+  /** Every push to this person's devices, oldest first, each validated and marked as theirs. */
   const inbox = async (token: string): Promise<InboxPush[]> => {
     await app.get(NotificationsService).flush();
-    const res = await api('get', `/dev/push-inbox?userId=${await userId(token)}`).expect(200);
-    for (const push of res.body as InboxPush[])
+    const id = await userId(token);
+    const res = await api('get', `/dev/push-inbox?userId=${id}`).expect(200);
+    for (const push of res.body as InboxPush[]) {
       expect(pushDataSchema.parse(push.data)).toEqual(push.data);
+      expect(push.data.recipientId).toBe(id);
+    }
     return res.body;
   };
+  /** What the pushes say, without who they are for (`inbox` checks that). */
+  const dataOf = (pushes: InboxPush[]) =>
+    pushes.map(({ data: { kind, requestId, offerId } }) => ({ kind, requestId, offerId }));
   const kinds = async (token: string) => (await inbox(token)).map((push) => push.data.kind);
   const connect = async (token: string) => {
     const client = await connectAs(app, token);
@@ -226,6 +232,19 @@ describe('push notifications (e2e)', () => {
       expect(await inbox(alice)).toEqual([]);
     });
 
+    it('gives every driver told of the same request their own recipient id', async () => {
+      await setUp();
+      const id = await createRequest();
+
+      const pushes = [...(await inbox(dan)), ...(await inbox(eve))];
+      const [danId, eveId] = [await userId(dan), await userId(eve)];
+      expect(danId).not.toBe(eveId);
+      expect(pushes.map((push) => [push.token, push.data])).toEqual([
+        ['tok-dan', { kind: 'nearby_request', requestId: id, recipientId: danId }],
+        ['tok-eve', { kind: 'nearby_request', requestId: id, recipientId: eveId }],
+      ]);
+    });
+
     it('tells a driver out of range, or without a fresh location, nothing', async () => {
       await setUp();
       await api('put', '/driver/presence', dan)
@@ -280,7 +299,7 @@ describe('push notifications (e2e)', () => {
           data: { kind: 'offer_accepted', requestId: id, offerId: danOffer },
         },
       ]);
-      expect((await inbox(eve)).map((push) => push.data)).toEqual([
+      expect(dataOf(await inbox(eve))).toEqual([
         { kind: 'offer_rejected', requestId: id, offerId: eveOffer },
       ]);
       expect(await kinds(alice)).toEqual(['offer_received', 'offer_received']);
@@ -319,13 +338,13 @@ describe('push notifications (e2e)', () => {
       await clearInbox();
 
       await api('post', `/offers/${eveOffer}/decline`, alice).expect(200);
-      expect((await inbox(eve)).map((push) => push.data)).toEqual([
+      expect(dataOf(await inbox(eve))).toEqual([
         { kind: 'offer_rejected', requestId: id, offerId: eveOffer },
       ]);
 
       now = new Date(now.getTime() + OFFER_TTL_MS + 1000);
       await api('get', '/driver/offers/active', dan).expect(200);
-      expect((await inbox(dan)).map((push) => push.data)).toEqual([
+      expect(dataOf(await inbox(dan))).toEqual([
         { kind: 'offer_expired', requestId: id, offerId: danOffer },
       ]);
       // Reading again flips nothing, so nothing is pushed twice.
@@ -384,7 +403,7 @@ describe('push notifications (e2e)', () => {
       await clearInbox();
       await api('post', `/tow-requests/${id}/cancel`, alice).send({}).expect(200);
       const pushes = await inbox(dan);
-      expect(pushes.map((push) => push.data)).toEqual([
+      expect(dataOf(pushes)).toEqual([
         { kind: 'trip_cancelled', requestId: id, offerId: danOffer },
       ]);
       expect(pushes[0]!.body).toBe('The customer cancelled this request.');
