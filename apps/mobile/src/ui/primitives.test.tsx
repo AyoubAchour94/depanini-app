@@ -108,6 +108,15 @@ describe('Button', () => {
     expect(style('M').height).toBeUndefined();
   });
 
+  it('gives a link a 44px target without moving what is around it', async () => {
+    await render(<Button kind="link" title="Back" onPress={jest.fn()} />);
+    // A 22px line with 11 above and below; the margins give the space back.
+    expect(flat(screen.getByRole('button', { name: 'Back' }).props.style)).toMatchObject({
+      paddingVertical: 11,
+      marginVertical: -11,
+    });
+  });
+
   it('follows the dark scheme', async () => {
     mockScheme = 'dark';
     await render(<Button title="P" onPress={jest.fn()} />);
@@ -164,6 +173,27 @@ describe('ChoiceField', () => {
     expect(style).toMatchObject({ minWidth: 93, flexGrow: 1, flexBasis: 'auto' });
     // On Android and iOS `flex: 1` would give a zero basis and break words instead of wrapping.
     expect(style.flex).toBeUndefined();
+    expect(style.paddingHorizontal).toBe(6);
+  });
+
+  it('keeps each option at least as wide as its longest word, with room around it', async () => {
+    await render(
+      <ChoiceField
+        wrap
+        label="Problem"
+        options={[{ value: 'fuel', label: 'Out of fuel' }]}
+        value={undefined}
+        onChange={jest.fn()}
+      />,
+    );
+    // A hidden copy, one word to a line, is as wide as the longest of them.
+    const copy = screen.getByText('Out\nof\nfuel', {
+      includeHiddenElements: true,
+      normalizer: (text) => text,
+    });
+    await fireEvent(copy, 'layout', { nativeEvent: { layout: { width: 60.4 } } });
+    // 8 on each side, and the borders.
+    expect(flat(screen.getByRole('radio', { name: 'Out of fuel' }).props.style).minWidth).toBe(80);
   });
 });
 
@@ -238,6 +268,17 @@ describe('RoundButton', () => {
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Locate me' }));
     expect(onPress).toHaveBeenCalled();
+  });
+
+  it('widens for a word at large text rather than clipping it', async () => {
+    await render(
+      <RoundButton accessibilityLabel="Call" tone="field" onPress={jest.fn()}>
+        <RNText>Appeler</RNText>
+      </RoundButton>,
+    );
+    const { style } = screen.getByRole('button', { name: 'Call' }).props;
+    expect(flat(style)).toMatchObject({ minWidth: 56, height: 56 });
+    expect(flat(style).width).toBeUndefined();
   });
 });
 

@@ -19,7 +19,7 @@ interface RoundButtonProps {
 
 const SIZE = { float: 48, field: 56, brand: 56 } as const;
 
-/** A round icon button. */
+/** A round icon button; a word in it that needs more (large text) widens it. */
 export function RoundButton({
   children,
   onPress,
@@ -39,8 +39,9 @@ export function RoundButton({
       disabled={disabled}
       hitSlop={4}
       style={({ pressed }) => ({
-        width: size,
+        minWidth: size,
         height: size,
+        paddingHorizontal: 4,
         borderRadius: size / 2,
         backgroundColor: fill,
         alignItems: 'center',

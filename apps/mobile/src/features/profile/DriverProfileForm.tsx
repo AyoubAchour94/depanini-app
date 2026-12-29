@@ -5,6 +5,7 @@ import {
   type TruckType,
 } from '@depanini/shared';
 import { type ReactNode, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { useSaveDriverProfile } from '@/api/me';
 import { AuthLayout, type AuthLayoutProps } from '@/features/auth/AuthLayout';
@@ -84,7 +85,9 @@ export function DriverProfileForm({
         <Button size="big" title={t('profile:next')} onPress={next} />
       )}
       {mode === 'onboarding' && step === 'truck' ? (
-        <Button kind="link" title={t('profile:back')} onPress={() => setStep('personal')} />
+        <View style={styles.back}>
+          <Button kind="link" title={t('profile:back')} onPress={() => setStep('personal')} />
+        </View>
       ) : null}
       {footer}
     </>
@@ -131,3 +134,8 @@ export function DriverProfileForm({
     </AuthLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  // Room for two 44px link targets, "Back" and "Sign out", one above the other.
+  back: { marginBottom: 6 },
+});
