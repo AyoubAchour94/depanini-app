@@ -1,7 +1,7 @@
 import type { PushData } from '@depanini/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react-native';
-import { router } from 'expo-router';
+import { router, useSegments } from 'expo-router';
 
 import { JOB_KEY, NEARBY_KEY } from '@/api/driver';
 import { useMe } from '@/api/me';
@@ -12,7 +12,11 @@ import { variant } from '@/variant/variant';
 import { registerForPush, setPushUser, subscribePushTaps, watchPushToken } from '.';
 import { PushProvider } from './PushProvider';
 
-jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { navigate: jest.fn() },
+  // The screen the person is on; [] is home.
+  useSegments: jest.fn(() => []),
+}));
 jest.mock('.', () => ({
   registerForPush: jest.fn(async () => {}),
   setPushUser: jest.fn(),
@@ -122,6 +126,18 @@ describe('tap routing', () => {
     await rerender();
 
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('waits for the router to leave the screens in front of the app', async () => {
+    jest.mocked(useSegments).mockReturnValue(['loading-account'] as never);
+    const { tap, rerender } = await mount();
+
+    await tap({ kind: 'offer_received', requestId });
+    expect(navigate).not.toHaveBeenCalled();
+
+    jest.mocked(useSegments).mockReturnValue([] as never);
+    await rerender();
+    expect(navigate).toHaveBeenCalledWith('/request/active');
   });
 
   it('ignores a kind the app has no screen for', async () => {
