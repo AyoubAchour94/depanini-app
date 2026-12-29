@@ -76,7 +76,8 @@ export function Button({
       style={({ pressed }) => [
         styles.base,
         {
-          height: kind === 'ghost' ? 48 : HEIGHT[size],
+          // A minimum: a long or enlarged title takes more lines and the button grows.
+          minHeight: kind === 'ghost' ? 48 : HEIGHT[size],
           borderRadius: size === 'sm' ? t.radius.md : t.radius.lg,
           backgroundColor: fill.bg,
           opacity: inactive ? 0.5 : pressed ? 0.85 : 1,
@@ -86,7 +87,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={fill.fg} />
       ) : (
-        <Text variant={TEXT[size]} style={{ color: fill.fg }}>
+        <Text variant={TEXT[size]} style={[styles.title, { color: fill.fg }]}>
           {title}
         </Text>
       )}
@@ -95,6 +96,12 @@ export function Button({
 }
 
 const styles = StyleSheet.create({
-  base: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  base: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 6,
+  },
+  title: { textAlign: 'center' },
   link: { textAlign: 'center' },
 });

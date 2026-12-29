@@ -79,12 +79,14 @@ export function AccountScreen() {
         ) : null}
         <View style={[card, { gap: t.space[4] }]}>
           <ChoiceField
+            reflow
             label={tr('account:appearance.label')}
             options={appearanceOptions}
             value={themeSetting.preference}
             onChange={themeSetting.setPreference}
           />
           <ChoiceField
+            reflow
             label={tr('account:language.label')}
             options={languageOptions}
             value={languageSetting.preference}
@@ -105,7 +107,7 @@ export function AccountScreen() {
           paddingHorizontal: t.space[4],
           paddingTop: t.space[2],
           paddingBottom: Math.max(insets?.bottom ?? 0, t.space[2]),
-          gap: t.space[1],
+          gap: t.space[2],
         }}
       >
         <Button

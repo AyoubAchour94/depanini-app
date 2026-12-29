@@ -94,7 +94,7 @@ describe('Button', () => {
     expect(bg('D')).toBe(color.danger);
   });
 
-  it('is 56px by default, 44px small and 64px big', async () => {
+  it('is at least 56px by default, 44px small and 64px big, and can grow', async () => {
     await render(
       <>
         <Button title="M" onPress={jest.fn()} />
@@ -102,8 +102,10 @@ describe('Button', () => {
         <Button title="B" size="big" onPress={jest.fn()} />
       </>,
     );
-    const height = (name: string) => flat(screen.getByRole('button', { name }).props.style).height;
-    expect([height('M'), height('S'), height('B')]).toEqual([56, 44, 64]);
+    const style = (name: string) => flat(screen.getByRole('button', { name }).props.style);
+    expect(['M', 'S', 'B'].map((name) => style(name).minHeight)).toEqual([56, 44, 64]);
+    // A fixed height would clip a title that takes two lines.
+    expect(style('M').height).toBeUndefined();
   });
 
   it('follows the dark scheme', async () => {
@@ -139,6 +141,29 @@ describe('ChoiceField', () => {
     expect(screen.getByRole('radio', { name: 'Car' })).toBeChecked();
     await fireEvent.press(screen.getByRole('radio', { name: 'Van' }));
     expect(onChange).toHaveBeenCalledWith('van');
+  });
+
+  it('with reflow, gives each option its share as a minimum and sizes it by its label', async () => {
+    await render(
+      <ChoiceField
+        reflow
+        label="Theme"
+        options={[
+          { value: 'system', label: 'System' },
+          { value: 'light', label: 'Light' },
+          { value: 'dark', label: 'Dark' },
+        ]}
+        value="light"
+        onChange={jest.fn()}
+      />,
+    );
+    await fireEvent(screen.getByLabelText('Theme'), 'layout', {
+      nativeEvent: { layout: { width: 296 } },
+    });
+    const style = flat(screen.getByRole('radio', { name: 'Dark' }).props.style);
+    expect(style).toMatchObject({ minWidth: 93, flexGrow: 1, flexBasis: 'auto' });
+    // On Android and iOS `flex: 1` would give a zero basis and break words instead of wrapping.
+    expect(style.flex).toBeUndefined();
   });
 });
 
