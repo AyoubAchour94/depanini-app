@@ -14,6 +14,7 @@ describe('isGoogleSignInAvailable', () => {
   beforeEach(() => {
     env.googleWebClientId = undefined;
     env.authEmulatorUrl = undefined;
+    env.appleSignIn = false;
     jest.mocked(getFirebaseStatus).mockReturnValue({ configured: true });
   });
 
@@ -43,10 +44,28 @@ describe('isGoogleSignInAvailable', () => {
     });
   });
 
-  it('is off on iOS, even when configured, until Sign in with Apple ships (#10)', () => {
-    jest.replaceProperty(Platform, 'OS', 'ios');
-    env.googleWebClientId = CLIENT_ID;
-    env.authEmulatorUrl = 'http://localhost:9099';
-    expect(isGoogleSignInAvailable()).toBe(false);
+  describe('on ios (App Store guideline 4.8)', () => {
+    beforeEach(() => void jest.replaceProperty(Platform, 'OS', 'ios'));
+
+    it('is off without Sign in with Apple, even when configured', () => {
+      env.googleWebClientId = CLIENT_ID;
+      expect(isGoogleSignInAvailable()).toBe(false);
+    });
+
+    it('is on when both are configured', () => {
+      env.googleWebClientId = CLIENT_ID;
+      env.appleSignIn = true;
+      expect(isGoogleSignInAvailable()).toBe(true);
+    });
+
+    it('is off when only Apple is configured', () => {
+      env.appleSignIn = true;
+      expect(isGoogleSignInAvailable()).toBe(false);
+    });
+
+    it('is on with the Auth emulator, which stands in for both', () => {
+      env.authEmulatorUrl = 'http://localhost:9099';
+      expect(isGoogleSignInAvailable()).toBe(true);
+    });
   });
 });

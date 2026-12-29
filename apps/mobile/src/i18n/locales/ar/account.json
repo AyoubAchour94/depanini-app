@@ -11,7 +11,8 @@
     "passwordPlaceholder": "أدخل كلمة المرور للتأكيد",
     "failed": "تعذّر حذف حسابك. تحقّق من اتصالك وأعد المحاولة.",
     "wrongPassword": "كلمة المرور غير صحيحة.",
-    "confirmWithGoogle": "ستختار حساب Google الخاص بك مرة أخرى للتأكيد."
+    "confirmWithGoogle": "ستختار حساب Google الخاص بك مرة أخرى للتأكيد.",
+    "confirmWithApple": "ستؤكّد باستخدام حساب Apple الخاص بك."
   },
   "title": "الحساب",
   "profileTitle": "الملف الشخصي",

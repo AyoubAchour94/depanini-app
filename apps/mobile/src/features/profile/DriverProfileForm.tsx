@@ -22,6 +22,8 @@ const personalSchema = driverProfileInputSchema.pick({ fullName: true, phone: tr
 interface DriverProfileFormProps {
   /** The saved profile, when editing one. */
   initial?: DriverProfile;
+  /** The name to start with when there is no profile yet. */
+  suggestedName?: string;
   /**
    * `onboarding` asks for personal details, then truck details, on two steps;
    * `edit` shows every field at once.
@@ -37,13 +39,14 @@ interface DriverProfileFormProps {
 /** Name, phone, truck type and plate, checked with the same schema the API uses. */
 export function DriverProfileForm({
   initial,
+  suggestedName = '',
   mode,
   onSaved,
   layout,
   footer,
 }: DriverProfileFormProps) {
   const { t } = useTranslation();
-  const [fullName, setFullName] = useState(initial?.fullName ?? '');
+  const [fullName, setFullName] = useState(initial?.fullName ?? suggestedName);
   const [phone, setPhone] = useState(initial?.phone ?? '');
   const [truckType, setTruckType] = useState<TruckType | undefined>(initial?.truckType);
   const [plateNumber, setPlateNumber] = useState(initial?.plateNumber ?? '');

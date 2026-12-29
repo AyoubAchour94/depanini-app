@@ -34,6 +34,8 @@ jest.mock('@/auth/firebase-auth', () => ({
   signOut: jest.fn(async () => {}),
   reauthenticate: jest.fn(async () => {}),
   reauthenticateWithGoogle: jest.fn(async () => 'done'),
+  reauthenticateWithApple: jest.fn(async () => ({ result: 'done', authorizationCode: 'code' })),
+  revokeAppleAccess: jest.fn(async () => {}),
   // Like Firebase, deleting the user signs them out.
   deleteCurrentUser: jest.fn(async () => mockEmitUser(null)),
 }));
@@ -225,6 +227,19 @@ describe('root navigation', () => {
     const [[url, init]] = putRequests();
     expect(url).toEqual(new URL('/me/customer-profile', 'http://api.test'));
     expect(JSON.parse(String(init?.body))).toEqual(profile);
+  });
+
+  it('starts with the name Apple gave at the first sign-in, and saves it', async () => {
+    mockApi({});
+    await renderApp();
+    await emitSession({ uid: 'u1', email: null, displayName: 'Ali Ben Salah' });
+
+    expect((await screen.findByLabelText('Full name')).props.value).toBe('Ali Ben Salah');
+    await fireEvent.changeText(screen.getByLabelText('Phone'), '98 123 456');
+    await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText('Home')).toBeOnTheScreen();
+    expect(JSON.parse(String(putRequests()[0]![1]?.body))).toEqual(profile);
   });
 
   it('checks the details before saving them', async () => {
@@ -452,6 +467,69 @@ describe('root navigation', () => {
           'That is a different Google account. Choose the one you signed in with.',
         );
         expect(requestsWith('DELETE')).toHaveLength(0);
+      });
+    });
+
+    describe('for an Apple account without a password', () => {
+      const confirm = () =>
+        fireEvent.press(screen.getByRole('button', { name: 'Delete my account' }));
+
+      beforeEach(() => void jest.mocked(firebaseAuth.revokeAppleAccess).mockClear());
+
+      it('confirms with Apple, deletes, and ends the Apple access before the user is gone', async () => {
+        await openDeleteAccount({ confirmWith: 'apple' });
+        expect(screen.queryByLabelText('Password')).toBeNull();
+        expect(screen.getByText("You'll confirm with your Apple Account.")).toBeOnTheScreen();
+        await confirm();
+
+        expect(await screen.findByText('Sign in to continue.')).toBeOnTheScreen();
+        expect(firebaseAuth.reauthenticate).not.toHaveBeenCalled();
+        expect(requestsWith('DELETE')).toHaveLength(1);
+        expect(firebaseAuth.revokeAppleAccess).toHaveBeenCalledWith('code');
+        expect(firebaseAuth.deleteCurrentUser).toHaveBeenCalledTimes(1);
+        const [revoked] = jest.mocked(firebaseAuth.revokeAppleAccess).mock.invocationCallOrder;
+        const [deleted] = jest.mocked(firebaseAuth.deleteCurrentUser).mock.invocationCallOrder;
+        expect(revoked).toBeLessThan(deleted!);
+      });
+
+      it('deletes nothing, silently, when the Apple sheet is cancelled', async () => {
+        jest
+          .mocked(firebaseAuth.reauthenticateWithApple)
+          .mockResolvedValueOnce({ result: 'cancelled' });
+        await openDeleteAccount({ confirmWith: 'apple' });
+        await confirm();
+
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Delete my account' })).toBeEnabled(),
+        );
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(requestsWith('DELETE')).toHaveLength(0);
+        expect(firebaseAuth.revokeAppleAccess).not.toHaveBeenCalled();
+        expect(firebaseAuth.deleteCurrentUser).not.toHaveBeenCalled();
+      });
+
+      it('deletes nothing for a different Apple Account', async () => {
+        jest
+          .mocked(firebaseAuth.reauthenticateWithApple)
+          .mockRejectedValueOnce(Object.assign(new Error(), { code: 'auth/user-mismatch' }));
+        await openDeleteAccount({ confirmWith: 'apple' });
+        await confirm();
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'That is a different Apple Account. Use the one you signed in with.',
+        );
+        expect(requestsWith('DELETE')).toHaveLength(0);
+        expect(firebaseAuth.revokeAppleAccess).not.toHaveBeenCalled();
+      });
+
+      it('keeps the Apple access when the API fails', async () => {
+        await openDeleteAccount({ confirmWith: 'apple' });
+        jest.mocked(fetch).mockImplementationOnce(async () => new Response(null, { status: 500 }));
+        await confirm();
+
+        expect(await screen.findByRole('alert')).toBeOnTheScreen();
+        expect(firebaseAuth.revokeAppleAccess).not.toHaveBeenCalled();
+        expect(firebaseAuth.deleteCurrentUser).not.toHaveBeenCalled();
       });
     });
 

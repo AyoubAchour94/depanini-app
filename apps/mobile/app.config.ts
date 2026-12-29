@@ -75,6 +75,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   ios: {
     bundleIdentifier: variant.bundleId,
+    // The capability must also be on for the bundle ID at Apple (README §3), or signing fails.
+    usesAppleSignIn: true,
     googleServicesFile: googleServiceInfoPlist,
     // Standard encryption only (HTTPS/TLS); answers the export-compliance question at upload.
     config: { usesNonExemptEncryption: false },
@@ -159,6 +161,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       '@react-native-google-signin/google-signin',
       { iosDependencyManager: 'spm', ...(iosUrlScheme ? { iosUrlScheme } : {}) },
     ],
+    // Sign in with Apple, with `ios.usesAppleSignIn` above.
+    'expo-apple-authentication',
     // React Native Firebase uses Swift Package Manager on iOS, which needs dynamic frameworks.
     ['expo-build-properties', { ios: { useFrameworks: 'dynamic' } }],
   ],

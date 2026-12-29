@@ -15,6 +15,8 @@ import { type FieldErrors, fieldErrorsOf, PersonalFields, SaveError } from './fo
 interface CustomerProfileFormProps {
   /** The saved profile, when editing one. */
   initial?: CustomerProfile;
+  /** The name to start with when there is no profile yet. */
+  suggestedName?: string;
   submitTitle: string;
   onSaved?: () => void;
   /** The screen frame: title, subtitle and so on. */
@@ -29,12 +31,13 @@ interface CustomerProfileFormProps {
  */
 export function CustomerProfileForm({
   initial,
+  suggestedName = '',
   submitTitle,
   onSaved,
   layout,
   footer,
 }: CustomerProfileFormProps) {
-  const [fullName, setFullName] = useState(initial?.fullName ?? '');
+  const [fullName, setFullName] = useState(initial?.fullName ?? suggestedName);
   const [phone, setPhone] = useState(initial?.phone ?? '');
   const [errors, setErrors] = useState<FieldErrors<keyof CustomerProfileInput>>({});
   const save = useSaveCustomerProfile();

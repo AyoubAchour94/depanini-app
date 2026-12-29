@@ -23,6 +23,8 @@ const envSchema = z.object({
   sentryDsn: z.string().min(1).optional().catch(undefined),
   /** OAuth client ID of type "Web application"; unset hides Google sign-in (src/auth/google.ts). */
   googleWebClientId: z.string().endsWith('.apps.googleusercontent.com').optional().catch(undefined),
+  /** Sign in with Apple is set up for this build; off hides it, and Google on iOS (src/auth/apple.ts). */
+  appleSignIn: z.boolean(),
   /** Firebase Auth emulator (e.g. `http://localhost:9099`); unset to use the real project. */
   authEmulatorUrl: z.url().optional().catch(undefined),
   /** Lets the driver app pretend to be at a chosen place in Tunisia; never on in store builds by default. */
@@ -43,6 +45,7 @@ export const env = envSchema.parse({
   environment: process.env.EXPO_PUBLIC_ENVIRONMENT,
   sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN || undefined,
   googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  appleSignIn: process.env.EXPO_PUBLIC_APPLE_SIGN_IN === '1',
   // Same host split as the API URL.
   authEmulatorUrl:
     Platform.OS === 'web'

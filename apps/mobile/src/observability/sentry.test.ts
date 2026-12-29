@@ -1,9 +1,11 @@
-import { initSentry } from './sentry';
+import { initSentry, reportError } from './sentry';
 import { initSentryWith } from './sentry-core';
 
 const mockSdkInit = jest.fn();
+const mockCapture = jest.fn();
 jest.mock('@sentry/react-native', () => ({
   init: (...args: unknown[]) => mockSdkInit(...args),
+  captureException: (...args: unknown[]) => mockCapture(...args),
   wrap: (component: unknown) => component,
 }));
 
@@ -52,6 +54,8 @@ describe('initSentryWith', () => {
 describe('initSentry without EXPO_PUBLIC_SENTRY_DSN', () => {
   it('stays off and does not touch the SDK', () => {
     expect(initSentry()).toBe(false);
+    reportError(new Error('handled'));
+    expect(mockCapture).not.toHaveBeenCalled();
     expect(mockSdkInit).not.toHaveBeenCalled();
   });
 });

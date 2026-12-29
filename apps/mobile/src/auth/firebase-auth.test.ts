@@ -1,11 +1,18 @@
 import * as rnFirebaseAuth from '@react-native-firebase/auth';
 import { GoogleSignin, type SignInResponse } from '@react-native-google-signin/google-signin';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { createHash } from 'node:crypto';
 
 import { env } from '@/config/env';
+import { reportError } from '@/observability/sentry';
 
+import { toAuthUser } from './auth-user';
 import {
   deleteCurrentUser,
+  reauthenticateWithApple,
   reauthenticateWithGoogle,
+  revokeAppleAccess,
+  signInWithApple,
   signInWithGoogle,
   signOut,
   subscribeToAuth,
@@ -13,10 +20,25 @@ import {
 
 jest.mock('@/config/env', () => ({ env: {} }));
 jest.mock('@/firebase/firebase', () => ({ getFirebaseStatus: () => ({ configured: true }) }));
+jest.mock('@/observability/sentry', () => ({ reportError: jest.fn() }));
+jest.mock('expo-crypto', () => {
+  const crypto = jest.requireActual<typeof import('node:crypto')>('node:crypto');
+  return {
+    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+    getRandomValues: jest.fn((bytes: Uint8Array) => crypto.randomFillSync(bytes)),
+    digestStringAsync: jest.fn(async (_algorithm: string, data: string) =>
+      crypto.createHash('sha256').update(data).digest('hex'),
+    ),
+  };
+});
 jest.mock('@react-native-firebase/auth', () => ({
   getAuth: jest.fn(() => ({ currentUser: { uid: 'u1' } })),
   connectAuthEmulator: jest.fn(),
   GoogleAuthProvider: { credential: jest.fn((idToken: string) => ({ idToken })) },
+  OAuthProvider: jest.fn((providerId: string) => ({
+    credential: (options: object) => ({ providerId, ...options }),
+  })),
+  revokeToken: jest.fn(async () => {}),
   signInWithCredential: jest.fn(async () => ({})),
   reauthenticateWithCredential: jest.fn(async () => ({})),
   onAuthStateChanged: jest.fn(() => jest.fn()),
@@ -27,6 +49,27 @@ jest.mock('@react-native-firebase/auth', () => ({
 const CLIENT_ID = 'test.apps.googleusercontent.com';
 const success = (idToken: string | null) =>
   ({ type: 'success', data: { idToken } }) as SignInResponse;
+const NO_NAME = {
+  namePrefix: null,
+  givenName: null,
+  middleName: null,
+  familyName: null,
+  nameSuffix: null,
+  nickname: null,
+};
+const NAME = { ...NO_NAME, givenName: 'Amine', familyName: 'Trabelsi' };
+/** What Apple answers; the name is only there the first time. */
+const appleCredential = (fields: Partial<AppleAuthentication.AppleAuthenticationCredential> = {}) =>
+  ({
+    user: 'apple-user',
+    identityToken: 'apple-id-token',
+    authorizationCode: 'apple-code',
+    fullName: NO_NAME,
+    email: null,
+    ...fields,
+  }) as AppleAuthentication.AppleAuthenticationCredential;
+/** The credential given to Firebase by the last call of `fn`. */
+const firebaseCredential = (fn: unknown) => (fn as jest.Mock).mock.lastCall![1];
 const withCode = (code: string) => Object.assign(new Error(code), { code });
 const orderOf = (fn: unknown) => (fn as jest.Mock).mock.invocationCallOrder[0]!;
 
@@ -34,6 +77,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   env.googleWebClientId = CLIENT_ID;
   env.authEmulatorUrl = undefined;
+  env.appleSignIn = true;
+  jest.mocked(AppleAuthentication.signInAsync).mockResolvedValue(appleCredential());
   jest.mocked(GoogleSignin.hasPreviousSignIn).mockReturnValue(false);
   jest.mocked(GoogleSignin.signIn).mockResolvedValue(success('google-id-token'));
 });
@@ -120,6 +165,175 @@ describe('reauthenticateWithGoogle (native)', () => {
   });
 });
 
+describe('signInWithApple (native)', () => {
+  it('exchanges the Apple ID token for a Firebase session', async () => {
+    await expect(signInWithApple()).resolves.toBe('done');
+    expect(AppleAuthentication.signInAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      }),
+    );
+    expect(firebaseCredential(rnFirebaseAuth.signInWithCredential)).toMatchObject({
+      providerId: 'apple.com',
+      idToken: 'apple-id-token',
+    });
+  });
+
+  it('gives Apple the hash of a new random nonce, and Firebase the nonce itself', async () => {
+    const nonces: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      await signInWithApple();
+      const { rawNonce } = firebaseCredential(rnFirebaseAuth.signInWithCredential);
+      expect(rawNonce).toMatch(/^[0-9a-f]{64}$/);
+      expect(jest.mocked(AppleAuthentication.signInAsync).mock.lastCall![0]!.nonce).toBe(
+        createHash('sha256').update(rawNonce).digest('hex'),
+      );
+      nonces.push(rawNonce);
+    }
+    expect(nonces[0]).not.toBe(nonces[1]);
+  });
+
+  it('saves the name Apple gives at the first sign-in', async () => {
+    jest
+      .mocked(AppleAuthentication.signInAsync)
+      .mockResolvedValueOnce(appleCredential({ fullName: NAME }));
+    await signInWithApple();
+    expect(firebaseCredential(rnFirebaseAuth.signInWithCredential).fullName).toEqual(NAME);
+  });
+
+  it.each([
+    ['empty', NO_NAME],
+    ['null', null],
+  ])('signs in without a name when it is %s', async (_name, fullName) => {
+    jest
+      .mocked(AppleAuthentication.signInAsync)
+      .mockResolvedValueOnce(appleCredential({ fullName }));
+    await expect(signInWithApple()).resolves.toBe('done');
+    expect(firebaseCredential(rnFirebaseAuth.signInWithCredential).fullName).toBeUndefined();
+  });
+
+  it('keeps the name for the next try when Firebase fails, for that person only', async () => {
+    jest
+      .mocked(AppleAuthentication.signInAsync)
+      .mockResolvedValueOnce(appleCredential({ fullName: NAME }));
+    jest
+      .mocked(rnFirebaseAuth.signInWithCredential)
+      .mockRejectedValueOnce(withCode('auth/network-request-failed'))
+      .mockRejectedValueOnce(withCode('auth/network-request-failed'));
+    await expect(signInWithApple()).rejects.toMatchObject({ code: 'auth/network-request-failed' });
+
+    jest
+      .mocked(AppleAuthentication.signInAsync)
+      .mockResolvedValueOnce(appleCredential({ user: 'someone-else' }));
+    await expect(signInWithApple()).rejects.toMatchObject({ code: 'auth/network-request-failed' });
+    expect(firebaseCredential(rnFirebaseAuth.signInWithCredential).fullName).toBeUndefined();
+
+    await signInWithApple();
+    expect(firebaseCredential(rnFirebaseAuth.signInWithCredential).fullName).toEqual(NAME);
+    // Firebase has it now.
+    await signInWithApple();
+    expect(firebaseCredential(rnFirebaseAuth.signInWithCredential).fullName).toBeUndefined();
+  });
+
+  it('reports a cancelled sheet without touching Firebase', async () => {
+    jest
+      .mocked(AppleAuthentication.signInAsync)
+      .mockRejectedValueOnce(withCode('ERR_REQUEST_CANCELED'));
+    await expect(signInWithApple()).resolves.toBe('cancelled');
+    expect(rnFirebaseAuth.signInWithCredential).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'ERR_REQUEST_UNKNOWN',
+    'ERR_REQUEST_FAILED',
+    'ERR_REQUEST_NOT_HANDLED',
+    'ERR_REQUEST_NOT_INTERACTIVE',
+  ])('reports %s as unavailable', async (code) => {
+    jest.mocked(AppleAuthentication.signInAsync).mockRejectedValueOnce(withCode(code));
+    await expect(signInWithApple()).rejects.toMatchObject({ code: 'auth/apple-unavailable' });
+  });
+
+  it('passes on other errors, from Apple and from Firebase', async () => {
+    jest
+      .mocked(AppleAuthentication.signInAsync)
+      .mockRejectedValueOnce(withCode('ERR_INVALID_RESPONSE'));
+    await expect(signInWithApple()).rejects.toMatchObject({ code: 'ERR_INVALID_RESPONSE' });
+
+    const conflict = 'auth/account-exists-with-different-credential';
+    jest.mocked(rnFirebaseAuth.signInWithCredential).mockRejectedValueOnce(withCode(conflict));
+    await expect(signInWithApple()).rejects.toMatchObject({ code: conflict });
+  });
+
+  it('fails when Apple returns no ID token', async () => {
+    jest
+      .mocked(AppleAuthentication.signInAsync)
+      .mockResolvedValueOnce(appleCredential({ identityToken: null }));
+    await expect(signInWithApple()).rejects.toThrow('ID token');
+    expect(rnFirebaseAuth.signInWithCredential).not.toHaveBeenCalled();
+  });
+
+  it('uses a test identity with the Auth emulator when Apple is not switched on', async () => {
+    env.appleSignIn = false;
+    env.authEmulatorUrl = 'http://localhost:9099';
+    await expect(signInWithApple()).resolves.toBe('done');
+    expect(AppleAuthentication.signInAsync).not.toHaveBeenCalled();
+    const { idToken } = firebaseCredential(rnFirebaseAuth.signInWithCredential);
+    expect(JSON.parse(idToken)).toMatchObject({ email: 'apple-user@privaterelay.appleid.com' });
+    await expect(reauthenticateWithApple()).resolves.toEqual({ result: 'done' });
+  });
+});
+
+describe('confirming with Apple and revoking (native)', () => {
+  it('confirms the signed-in user and hands over the authorization code', async () => {
+    await expect(reauthenticateWithApple()).resolves.toEqual({
+      result: 'done',
+      authorizationCode: 'apple-code',
+    });
+    expect(rnFirebaseAuth.reauthenticateWithCredential).toHaveBeenCalledWith(
+      { uid: 'u1' },
+      expect.objectContaining({ providerId: 'apple.com', rawNonce: expect.any(String) }),
+    );
+    expect(rnFirebaseAuth.signInWithCredential).not.toHaveBeenCalled();
+  });
+
+  it('reports a cancelled sheet', async () => {
+    jest
+      .mocked(AppleAuthentication.signInAsync)
+      .mockRejectedValueOnce(withCode('ERR_REQUEST_CANCELED'));
+    await expect(reauthenticateWithApple()).resolves.toEqual({ result: 'cancelled' });
+    expect(rnFirebaseAuth.reauthenticateWithCredential).not.toHaveBeenCalled();
+  });
+
+  it('refuses another Apple Account', async () => {
+    jest
+      .mocked(rnFirebaseAuth.reauthenticateWithCredential)
+      .mockRejectedValueOnce(withCode('auth/user-mismatch'));
+    await expect(reauthenticateWithApple()).rejects.toMatchObject({ code: 'auth/user-mismatch' });
+  });
+
+  it('revokes with the authorization code', async () => {
+    await revokeAppleAccess('apple-code');
+    expect(rnFirebaseAuth.revokeToken).toHaveBeenCalledWith(expect.anything(), 'apple-code');
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed revocation instead of throwing', async () => {
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    const error = withCode('auth/internal-error');
+    jest.mocked(rnFirebaseAuth.revokeToken).mockRejectedValueOnce(error);
+    await expect(revokeAppleAccess('apple-code')).resolves.toBeUndefined();
+    expect(reportError).toHaveBeenCalledWith(error);
+  });
+
+  it('has nothing to revoke without a code', async () => {
+    await revokeAppleAccess(undefined);
+    expect(rnFirebaseAuth.revokeToken).not.toHaveBeenCalled();
+  });
+});
+
 describe('ending the session (native)', () => {
   it.each([
     ['signing out', signOut, rnFirebaseAuth.signOut],
@@ -152,6 +366,9 @@ describe('subscribeToAuth', () => {
     ['only Google', ['google.com'], 'google'],
     ['a password', ['password'], undefined],
     ['a password and Google', ['password', 'google.com'], undefined],
+    ['only Apple', ['apple.com'], 'apple'],
+    ['a password and Apple', ['password', 'apple.com'], undefined],
+    ['Google and Apple', ['google.com', 'apple.com'], 'apple'],
   ])('tells how to confirm a user with %s', (_name, providers, confirmWith) => {
     const listener = jest.fn();
     subscribeToAuth(listener);
@@ -164,5 +381,25 @@ describe('subscribeToAuth', () => {
       providerData: providers.map((providerId) => ({ providerId })),
     });
     expect(listener).toHaveBeenCalledWith({ uid: 'u1', email: 'a@example.com', confirmWith });
+  });
+
+  it('confirms with Google for someone with both where Apple is not available', () => {
+    env.appleSignIn = false;
+    expect(
+      toAuthUser({
+        uid: 'u1',
+        email: null,
+        displayName: null,
+        providerData: [{ providerId: 'apple.com' }, { providerId: 'google.com' }],
+      }).confirmWith,
+    ).toBe('google');
+  });
+
+  it('passes on the name the provider gave', () => {
+    const user = { uid: 'u1', email: null, providerData: [] };
+    expect(toAuthUser({ ...user, displayName: 'Amine Trabelsi' }).displayName).toBe(
+      'Amine Trabelsi',
+    );
+    expect(toAuthUser({ ...user, displayName: null }).displayName).toBeUndefined();
   });
 });

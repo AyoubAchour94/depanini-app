@@ -42,7 +42,7 @@ Global answers
 | Does the app collect or share user data? | Yes                                                                                                                             |
 | Is all data encrypted in transit?        | Yes (**(?)** after confirming HTTPS)                                                                                            |
 | Can users request that data is deleted?  | Yes: in-app deletion; also give the web/contact path ([CONTACT EMAIL]) as Play requires a deletion link or instructions **(?)** |
-| Account creation methods                 | Email and password (Sign in with Apple pending, #10)                                                                            |
+| Account creation methods                 | Email and password; Google; Sign in with Apple (iOS)                                                                            |
 | Privacy policy URL                       | The published `docs/legal/privacy-*` page (#163)                                                                                |
 
 Per data type: Collected = stored on our servers or sent to a processor. Shared = transferred to a third party for their own use; processors acting for us (Firebase, Mapbox, hosting, Sentry) are not "sharing" under Play's definition, and sending data to another user as the app's function is also exempt in most readings **(?)**.

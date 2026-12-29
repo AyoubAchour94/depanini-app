@@ -132,7 +132,8 @@ In EAS builds the files come from EAS **file** environment variables instead
 
 "Continue with Google" shows on the sign-in and sign-up screens when
 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is set, or when the Auth emulator is in use (which needs no
-Google setup). It is hidden on iOS until Sign in with Apple ships (#10, App Store guideline 4.8).
+Google setup). On iOS it also needs Sign in with Apple to be on (below): App Store guideline 4.8
+wants both or neither.
 To turn it on for a real Firebase project:
 
 1. Firebase console, Authentication, Sign-in method: enable **Google**. This creates the OAuth
@@ -151,6 +152,39 @@ Keep the default "Link accounts that use the same email". When someone with a pa
 continues with Google on the same address, they get **the same account**. If that email was never
 verified (the app doesn't ask for it), Firebase removes the password and ends the other sessions,
 because only Google proved who owns the address; "Forgot password?" is the way to set a new one.
+
+### Sign in with Apple
+
+"Continue with Apple" shows on iOS when `EXPO_PUBLIC_APPLE_SIGN_IN=1`, or when the Auth emulator is
+in use (which needs no Apple setup). On web it shows only with the emulator, for testing, and never
+on Android. Do these steps **before** setting the variable:
+
+1. Apple Developer, Identifiers: enable **Sign in with Apple** on both App IDs (`com.depanini.app`
+   and `com.depanini.driver`), one as the primary and the other grouped with it. `app.config.ts`
+   always asks for this capability, so an iOS build with an older provisioning profile fails to
+   sign: let `eas credentials` make new profiles.
+2. Identifiers: create a **Services ID**, enable Sign in with Apple on it with the primary App ID,
+   and add the return URL `https://<firebase project>.firebaseapp.com/__/auth/handler`.
+3. Keys: create a key with **Sign in with Apple** and download it (only possible once). Keep it out
+   of git.
+4. Firebase console, Authentication, Sign-in method: enable **Apple** with the Services ID, the
+   Team ID, the key ID and the key. Without the key sign-in still works on iOS, but the app can't
+   revoke its access when an account is deleted (below).
+5. Apple Developer, Services, Sign in with Apple for Email Communication: register
+   `noreply@<firebase project>.firebaseapp.com`, or Apple drops the emails that Firebase sends to
+   "Hide My Email" addresses.
+6. Set `EXPO_PUBLIC_APPLE_SIGN_IN=1` in the EAS environments and make a new native build: the
+   library has native code.
+
+- **Button**: Apple's own on iOS, which follows the phone's language, not the one chosen in the app.
+- **Name**: Apple gives it only at the first sign-in, and only if the person agrees. Firebase keeps
+  it as the display name and onboarding starts with it; without one, the person types it. To get it
+  again in a test, remove the app under Settings, your name, Sign in with Apple.
+- **Deleting an account** without a password asks for Apple again, then revokes the app's access at
+  Apple (guideline 5.1.1(v)). If revoking fails, the account is still deleted, because the person
+  asked for that and can't fix the cause; the failure goes to Sentry, when it is on. An account
+  that also has a password confirms with the password, so there is no fresh Apple code to revoke
+  with.
 
 ---
 
@@ -291,6 +325,8 @@ deletes its own throwaway users through the API).
 `e2e/web/google-sign-in.spec.ts` signs in through the emulator's own Google
 window: a new and a returning user, a password account with the same email, a
 closed, blocked or offline window, and the button in every language and theme.
+`e2e/web/apple-sign-in.spec.ts` does the same for Apple, with a "Hide My Email" address, and
+checks that closing the window or using another Apple Account deletes nothing.
 
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
 for each variant. `pnpm share both` provides that on the default ports
@@ -488,6 +524,8 @@ Already configured in `app.config.ts`:
 - **Google sign-in**: the `@react-native-google-signin/google-signin` plugin, with the
   variant's iOS URL scheme when its `GoogleService-Info.plist` has one (§3), and its iOS SDK
   from Swift Package Manager like Firebase's.
+- **Sign in with Apple**: `ios.usesAppleSignIn` and the `expo-apple-authentication` plugin, which add
+  the capability to both variants (§3).
 - **Push**: the `expo-notifications` plugin (Android icon, tint = the variant's brand
   colour, default channel `default`).
 
