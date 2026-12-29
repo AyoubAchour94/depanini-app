@@ -1,3 +1,4 @@
+import { DRIVER_NOT_APPROVED, RATE_LIMITED } from '@depanini/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
@@ -67,6 +68,8 @@ interface Server {
   job: unknown | null;
   /** Status to answer the next POST with (default 200). */
   postStatus: number;
+  /** The body of a refused POST. */
+  postError?: object;
 }
 let server: Server;
 let view: Awaited<ReturnType<typeof renderRouter>>;
@@ -82,7 +85,8 @@ function mockApi() {
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
     });
     if (method === 'POST') {
-      if (server.postStatus !== 200) return new Response('{}', { status: server.postStatus });
+      if (server.postStatus !== 200)
+        return Response.json(server.postError ?? {}, { status: server.postStatus });
       return Response.json(path.endsWith('/cancel') ? { ...job, status: 'cancelled' } : offer);
     }
     if (path === '/driver/requests/nearby') return Response.json(server.nearby);
@@ -228,6 +232,19 @@ describe('sending an offer', () => {
     );
     await press('Offer 65');
     expect(await screen.findByText(/fare is not allowed/)).toBeOnTheScreen();
+  });
+
+  it.each([
+    [429, RATE_LIMITED, 'Too many requests. Wait a moment, then try again.'],
+    [403, DRIVER_NOT_APPROVED, 'Your documents must be approved before you can work.'],
+  ])('says why a %s %s offer was refused', async (status, code, message) => {
+    server.postStatus = status;
+    server.postError = { code, message: 'English text of the API' };
+    mockApi();
+    await renderApp('/job-offer/' + REQUEST_ID);
+    await flush();
+    await press('Accept 60 TND');
+    expect(await screen.findByText(message)).toBeOnTheScreen();
   });
 });
 

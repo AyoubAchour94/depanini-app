@@ -1,3 +1,4 @@
+import { RATE_LIMITED } from '@depanini/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
@@ -192,6 +193,18 @@ describe('FareStep', () => {
     await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
 
     await waitFor(() => expect(onNoProfile).toHaveBeenCalled());
+  });
+
+  it('says to wait on a 429', async () => {
+    mockApi(() => Response.json({ code: RATE_LIMITED }, { status: 429 }));
+    await renderStep();
+    await screen.findByTestId('fare-amount');
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+
+    expect(
+      await screen.findByText('Too many requests. Wait a moment, then try again.'),
+    ).toBeOnTheScreen();
   });
 
   it('reloads the range and says so when the fare is rejected', async () => {

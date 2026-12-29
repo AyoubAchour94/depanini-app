@@ -1,5 +1,5 @@
 {
-  "money": "‏{{amount}} TND",
+  "money": "\u200f{{amount}} TND",
   "distance": {
     "km": "{{value}} كم",
     "meters": "{{value}} م"
