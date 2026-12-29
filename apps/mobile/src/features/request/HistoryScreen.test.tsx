@@ -1,7 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { HistoryScreen } from './HistoryScreen';
+import { i18n } from '@/i18n';
+import { formatDateTime } from '@/i18n/format';
 import { createTestQueryClient } from '@/test/queryClient';
 
 jest.mock('@/firebase/firebase', () => ({ getCurrentIdToken: async () => 'id-token' }));
@@ -44,7 +46,10 @@ async function renderHistory() {
   );
 }
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(async () => {
+  jest.restoreAllMocks();
+  await i18n.changeLanguage('en');
+});
 
 describe('HistoryScreen', () => {
   it('shows the short address, without the postal code and the country', async () => {
@@ -59,6 +64,16 @@ describe('HistoryScreen', () => {
     expect(await screen.findByText('Avenue Habib Bourguiba 42, Tunis')).toBeOnTheScreen();
     expect(screen.getByText('Route de la Marsa, La Marsa')).toBeOnTheScreen();
     expect(screen.queryByText(/Tunisie/)).toBeNull();
+  });
+
+  it('rewrites the date of a row when the language changes', async () => {
+    mockPages({ first: { items: [row(1)], nextCursor: null } });
+    await renderHistory();
+    expect(await screen.findByText(formatDateTime(row(1).createdAt, 'en'))).toBeOnTheScreen();
+
+    await act(() => i18n.changeLanguage('fr'));
+
+    expect(screen.getByText(formatDateTime(row(1).createdAt, 'fr'))).toBeOnTheScreen();
   });
 
   it('lists requests with route, fare and status, and loads the next page', async () => {

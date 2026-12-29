@@ -7,13 +7,10 @@ import { currentLanguage, translate } from '@/i18n';
 import { formatDateTime, formatKilometres, formatMoney } from '@/i18n/format';
 
 /** The vehicle and problem in one line, e.g. "Car · Battery". */
-export const vehicleSummary = (
-  strings: typeof requestStrings,
-  receipt: Pick<Receipt, 'vehicleType' | 'problemType'>,
-) =>
-  strings.vehicleAndProblem(
-    strings.vehicleOptions[receipt.vehicleType],
-    strings.problemOptions[receipt.problemType],
+export const vehicleSummary = (receipt: Pick<Receipt, 'vehicleType' | 'problemType'>) =>
+  requestStrings.vehicleAndProblem(
+    requestStrings.vehicleOptions[receipt.vehicleType],
+    requestStrings.problemOptions[receipt.problemType],
   );
 
 /** A person with their truck, e.g. "Sami Trabelsi (Wheel-lift)". */
@@ -39,7 +36,7 @@ export function formatReceiptText(receipt: Receipt): string {
     line('date', completed),
     line('from', receipt.pickup.address),
     line('to', receipt.dropoff.address),
-    line('vehicle', vehicleSummary(requestStrings, receipt)),
+    line('vehicle', vehicleSummary(receipt)),
     line('distance', formatKilometres(receipt.distanceM)),
     line('driver', driverWithTruck(translate, receipt.driver)),
     line('customer', receipt.customer.fullName),
