@@ -7,6 +7,8 @@ import { useEffect } from 'react';
 import RootLayout from '@/app/_layout';
 import { type AuthUser, subscribeToAuth } from '@/auth/firebase-auth';
 
+import { iosNotification, tapOf } from './payloadFixtures';
+
 /**
  * Who a tapped notification opens for, through the real root layout,
  * AuthProvider, PushProvider and tap subscription. Only Firebase, the API and
@@ -40,18 +42,12 @@ let view: Awaited<ReturnType<typeof renderRouter>>;
 let taps = 0;
 
 /**
- * A tapped notification; every one has its own identifier, as on a phone. Without a
- * `recipientId` it is one from an API older than the field.
+ * A tapped notification, as iOS reports it. Without a `recipientId` it is one from an API older
+ * than the field.
  */
 function response(recipientId?: string) {
-  return {
-    notification: {
-      request: {
-        identifier: `tap-${++taps}`,
-        content: { data: { kind: 'offer_received', requestId, recipientId } },
-      },
-    },
-  } as unknown as Notifications.NotificationResponse;
+  const identifier = `tap-${++taps}`;
+  return tapOf(iosNotification({ kind: 'offer_received', requestId, recipientId }, { identifier }));
 }
 
 async function tap(recipientId?: string) {

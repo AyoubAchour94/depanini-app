@@ -38,7 +38,7 @@ export function configurePush(): void {
   // Not even listed when it is for another account.
   Notifications.setNotificationHandler({
     handleNotification: async ({ request }) => {
-      const { data } = pushDataSchema.safeParse(request.content.data);
+      const data = readPushData(request);
       return {
         shouldShowBanner: false,
         shouldShowList: !(data && isForAnotherAccount(data, currentAccountId)),
@@ -150,16 +150,33 @@ export function watchPushToken(): () => void {
 export function subscribePushTaps(onTap: (data: PushData) => void): () => void {
   const handle = (response: Notifications.NotificationResponse | null) => {
     if (!response) return;
-    const { identifier } = response.notification.request;
+    const { request } = response.notification;
+    const { identifier } = request;
     if (routed.has(identifier)) return;
-    const parsed = pushDataSchema.safeParse(response.notification.request.content.data);
-    if (!parsed.success) return;
+    const data = readPushData(request);
+    if (!data) return;
     routed.add(identifier);
-    onTap(parsed.data);
+    onTap(data);
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(handle);
   handle(Notifications.getLastNotificationResponse());
   return () => subscription.remove();
+}
+
+/**
+ * The data of a push, or undefined when it has none the app understands. On iOS,
+ * `expo-notifications` fills `content.data` of a remote push only from a `body` key, while FCM
+ * puts the data at the top level of the APNs payload, which is `trigger.payload` (`docs/push.md`).
+ * The schema drops the keys there that are not ours (`aps`, `gcm.*`, `google.*`).
+ */
+function readPushData({
+  content,
+  trigger,
+}: Notifications.NotificationRequest): PushData | undefined {
+  const fromContent = pushDataSchema.safeParse(content.data);
+  if (fromContent.success) return fromContent.data;
+  if (Platform.OS !== 'ios' || !trigger || !('payload' in trigger)) return undefined;
+  return pushDataSchema.safeParse(trigger.payload).data;
 }
 
 async function currentToken(): Promise<string | null> {
