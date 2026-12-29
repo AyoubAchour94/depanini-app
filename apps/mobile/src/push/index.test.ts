@@ -483,4 +483,17 @@ describe('push data as each platform delivers it', () => {
 
     expect(onTap).toHaveBeenCalledWith(data);
   });
+
+  // iOS names a remote notification after its `apns-collapse-id`, which all pushes about one
+  // trip share:
+  // https://developer.apple.com/documentation/usernotifications/unnotificationrequest/identifier
+  it('reports a later iOS push that has the same identifier as an earlier one', () => {
+    const identifier = `trip:${requestId}`;
+    const enRoute = iosNotification(data, { identifier, date: 1_780_000_100 });
+    const arrived = iosNotification(data, { identifier, date: 1_780_000_200 });
+
+    tap(enRoute, enRoute, arrived);
+
+    expect(onTap).toHaveBeenCalledTimes(2);
+  });
 });

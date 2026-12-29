@@ -80,6 +80,11 @@ which FCM does not add: it puts each `data` key beside `aps`
 ([Firebase, Apple platforms](https://firebase.google.com/docs/cloud-messaging/ios/receive-messages)).
 The app reads `content.data` first, so data under a `body` key would also work.
 
+iOS names a remote notification after its `apns-collapse-id`
+([Apple](https://developer.apple.com/documentation/usernotifications/unnotificationrequest/identifier)),
+so all pushes about one trip have the same identifier. The app tells them apart by identifier and
+delivery date.
+
 Not checked on a real iPhone yet (issue #2).
 
 ## Providers

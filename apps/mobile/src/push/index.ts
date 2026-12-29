@@ -150,12 +150,13 @@ export function watchPushToken(): () => void {
 export function subscribePushTaps(onTap: (data: PushData) => void): () => void {
   const handle = (response: Notifications.NotificationResponse | null) => {
     if (!response) return;
-    const { request } = response.notification;
-    const { identifier } = request;
-    if (routed.has(identifier)) return;
+    const { date, request } = response.notification;
+    // Not the identifier alone: on iOS it is the collapse id, which later pushes repeat.
+    const delivery = `${request.identifier} ${date}`;
+    if (routed.has(delivery)) return;
     const data = readPushData(request);
     if (!data) return;
-    routed.add(identifier);
+    routed.add(delivery);
     onTap(data);
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(handle);
