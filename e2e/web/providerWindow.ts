@@ -93,8 +93,12 @@ export async function openProvider(page: Page, name: string) {
   return popup;
 }
 
-/** Adds an account in the emulator's window and signs in with it; `name` is optional there. */
+/**
+ * Adds an account in the emulator's window and signs in with it; `name` is optional there. Its
+ * buttons show before they work: the window first waits for a script from a CDN.
+ */
 export async function useNewAccount(popup: Page, email: string, name = PROFILE.fullName) {
+  await popup.waitForLoadState();
   await popup.locator('.js-new-account').click();
   await popup.locator('#email-input').fill(email);
   await popup.locator('#display-name-input').fill(name);
@@ -102,8 +106,10 @@ export async function useNewAccount(popup: Page, email: string, name = PROFILE.f
 }
 
 /** Picks an account the emulator already knows, as Google's account chooser does. */
-export const chooseAccount = (popup: Page, email: string) =>
-  popup.locator('.js-reuse-account', { hasText: email }).click();
+export async function chooseAccount(popup: Page, email: string) {
+  await popup.waitForLoadState();
+  await popup.locator('.js-reuse-account', { hasText: email }).click();
+}
 
 /** The account the app loaded from the API. */
 export const accountId = async (page: Page, action: () => Promise<unknown>) => {
