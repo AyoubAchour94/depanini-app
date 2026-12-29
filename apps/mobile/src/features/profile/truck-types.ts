@@ -1,6 +1,8 @@
 import { type DriverProfile, TRUCK_TYPES, type TruckType } from '@depanini/shared';
-
 import type { TFunction } from 'i18next';
+import { createElement } from 'react';
+
+import { PlateText } from './PlateText';
 
 // These take `t` rather than read the active language themselves: the React
 // Compiler only redoes a call when an argument changes, so a component would
@@ -10,8 +12,14 @@ import type { TFunction } from 'i18next';
 export const truckTypeLabel = (t: TFunction, type: TruckType) => t(`common:truckTypes.${type}`);
 
 /** The truck in one line, e.g. "Flatbed · 123 TU 4567". */
-export const describeTruck = (t: TFunction, { truckType, plateNumber }: DriverProfile) =>
-  t('common:truckLine', { truck: truckTypeLabel(t, truckType), plate: plateNumber });
+export function describeTruck(t: TFunction, { truckType, plateNumber }: DriverProfile) {
+  // The plate is an element of its own, for its direction.
+  const [before, after] = t('common:truckLine', {
+    truck: truckTypeLabel(t, truckType),
+    plate: '\n',
+  }).split('\n');
+  return [before, createElement(PlateText, { key: 'plate', plate: plateNumber }), after];
+}
 
 /** The truck types as choices for a form, in `TRUCK_TYPES` order. */
 export const truckTypeOptions = (t: TFunction) =>

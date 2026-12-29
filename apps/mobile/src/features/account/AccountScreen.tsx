@@ -19,13 +19,8 @@ import { Text } from '@/ui/Text';
 import { WidestWord } from '@/ui/WidestWord';
 import { variant } from '@/variant/variant';
 
+import { breakableEmail, unbreakableParts } from './BreakableEmail';
 import { formatPhone } from './phone';
-
-/**
- * Lets a long email wrap before its "@" and dots instead of inside a word, by
- * putting a zero-width space there.
- */
-const breakableEmail = (email: string) => email.replace(/[@.]/g, '\u200B$&');
 
 /**
  * The signed-in account, this app's profile, and the appearance and language
@@ -68,8 +63,7 @@ export function AccountScreen() {
           <Avatar name={profile?.fullName ?? me.data?.email ?? '?'} size={56} />
           {me.data?.email ? (
             <WidestWord
-              // A line also breaks after a hyphen.
-              words={breakableEmail(me.data.email).replaceAll('-', '-\u200B').split('\u200B')}
+              words={unbreakableParts(me.data.email)}
               variant={profile ? 'body' : 'heading'}
               onWidth={setEmailWidth}
             />

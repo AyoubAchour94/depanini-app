@@ -102,18 +102,18 @@ describe('AccountScreen language setting', () => {
       },
     };
     await renderScreen();
-    expect(screen.getByText('Flatbed · 123 TU 4567')).toBeOnTheScreen();
+    expect(screen.getByText('Flatbed · \u2066123 TU 4567\u2069')).toBeOnTheScreen();
 
     await fireEvent.press(language().getByRole('radio', { name: 'Français' }));
-    expect(screen.getByText('Plateau · 123 TU 4567')).toBeOnTheScreen();
+    expect(screen.getByText('Plateau · \u2066123 TU 4567\u2069')).toBeOnTheScreen();
 
     const french = within(screen.getByLabelText('Langue'));
     await fireEvent.press(french.getByRole('radio', { name: 'العربية' }));
-    expect(screen.getByText('مسطحة · 123 TU 4567')).toBeOnTheScreen();
+    expect(screen.getByText('مسطحة · \u2066123 TU 4567\u2069')).toBeOnTheScreen();
 
     const arabic = within(screen.getByLabelText('اللغة'));
     await fireEvent.press(arabic.getByRole('radio', { name: 'English' }));
-    expect(screen.getByText('Flatbed · 123 TU 4567')).toBeOnTheScreen();
+    expect(screen.getByText('Flatbed · \u2066123 TU 4567\u2069')).toBeOnTheScreen();
   });
 
   it('saves the chosen language on the device and applies it', async () => {
