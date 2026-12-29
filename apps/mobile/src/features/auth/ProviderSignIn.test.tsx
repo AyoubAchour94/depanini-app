@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
@@ -263,5 +263,22 @@ describe('one sign-in at a time', () => {
     await waitFor(() => expect(calls()).toEqual([0, 1, 1]));
     // The old message goes with the next render.
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  // Waiting for the network instead would show nothing and block every other way to sign in.
+  it('fails with a message when the phone is offline, and frees the others', async () => {
+    const offline = Object.assign(new Error(), { code: 'auth/network-request-failed' });
+    jest.mocked(signIn).mockRejectedValueOnce(offline);
+    onlineManager.setOnline(false);
+    try {
+      await renderFilledIn();
+      await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No connection. Check your internet and try again.',
+      );
+      await waitFor(() => expect(googleButton()).toBeEnabled());
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });
