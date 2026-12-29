@@ -38,13 +38,18 @@ export function ChoiceField<T extends string>({
 }: ChoiceFieldProps<T>) {
   const t = useTheme();
   const [rowWidth, setRowWidth] = useState(0);
-  // The width of each option's longest word. `reflow` goes by the whole label instead.
-  const [wordWidths, setWordWidths] = useState<Partial<Record<T, number>>>({});
+  // The width of what each option must not break: its longest word, or with `reflow` its label.
+  const [widths, setWidths] = useState<Partial<Record<T, number>>>({});
   // As a minimum width it keeps the shares equal, and lets the layout see a label that needs more.
   const share =
     reflow && rowWidth
       ? Math.floor((rowWidth - GAP * (options.length - 1)) / options.length)
       : undefined;
+  // Once a label needs more than its share the options move onto rows sized by their
+  // labels, which then get some padding. Not before: a label may fill its share exactly.
+  const reflowed =
+    share !== undefined &&
+    options.some((option) => (widths[option.value] ?? 0) + 2 * BORDER > share + 1);
   return (
     <View style={styles.field}>
       <Text variant="label">{label}</Text>
@@ -56,7 +61,7 @@ export function ChoiceField<T extends string>({
       >
         {options.map((option) => {
           const selected = option.value === value;
-          const word = wordWidths[option.value];
+          const word = reflow ? undefined : widths[option.value];
           return (
             <Pressable
               key={option.value}
@@ -66,6 +71,7 @@ export function ChoiceField<T extends string>({
               style={[
                 styles.option,
                 share === undefined ? styles.optionEqual : [styles.optionFit, { minWidth: share }],
+                reflowed && styles.optionReflowed,
                 wrap && styles.optionWrapped,
                 word !== undefined && { minWidth: word + 2 * WORD_ROOM + 2 * BORDER },
                 {
@@ -86,19 +92,19 @@ export function ChoiceField<T extends string>({
           );
         })}
       </View>
-      {reflow
-        ? null
-        : options.map((option) => (
-            <WidestWord
-              key={`${option.value} ${option.label}`}
-              words={option.label.split(/\s+/)}
-              // The wider of the two weights, so choosing an option does not move it.
-              variant="bodyStrong"
-              onWidth={(width) =>
-                setWordWidths((current) => ({ ...current, [option.value]: width }))
-              }
-            />
-          ))}
+      {options.map((option) => {
+        // `reflow` asks whether the label fits as it is drawn now. A word's minimum takes the
+        // wider weight, so that choosing an option does not move it.
+        const variant = reflow && option.value !== value ? 'body' : 'bodyStrong';
+        return (
+          <WidestWord
+            key={`${option.value} ${option.label} ${variant}`}
+            words={reflow ? [option.label] : option.label.split(/\s+/)}
+            variant={variant}
+            onWidth={(width) => setWidths((current) => ({ ...current, [option.value]: width }))}
+          />
+        );
+      })}
       {error ? (
         <Text variant="caption" tone="danger">
           {error}
@@ -125,7 +131,8 @@ const styles = StyleSheet.create({
   },
   optionEqual: { flex: 1 },
   // Not the `flex` shorthand: on Android and iOS it sets the basis to 0, hiding the label's width.
-  optionFit: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 6 },
+  optionFit: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
+  optionReflowed: { paddingHorizontal: 6 },
   optionWrapped: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 6 },
   optionText: { textAlign: 'center' },
 });

@@ -173,7 +173,40 @@ describe('ChoiceField', () => {
     expect(style).toMatchObject({ minWidth: 93, flexGrow: 1, flexBasis: 'auto' });
     // On Android and iOS `flex: 1` would give a zero basis and break words instead of wrapping.
     expect(style.flex).toBeUndefined();
-    expect(style.paddingHorizontal).toBe(6);
+    expect(style.paddingHorizontal).toBeUndefined();
+  });
+
+  it('with reflow, pads the options only once a label needs more than its share', async () => {
+    await render(
+      <ChoiceField
+        reflow
+        label="Language"
+        options={[
+          { value: 'en', label: 'English' },
+          { value: 'fr', label: 'Français' },
+        ]}
+        value="fr"
+        onChange={jest.fn()}
+      />,
+    );
+    await fireEvent(screen.getByLabelText('Language'), 'layout', {
+      nativeEvent: { layout: { width: 144 } },
+    });
+    // Each share is 68: a 65 label fills it, between the borders.
+    const measure = (width: number) =>
+      fireEvent(
+        screen.getAllByText('Français', { includeHiddenElements: true }).at(-1)!,
+        'layout',
+        {
+          nativeEvent: { layout: { width } },
+        },
+      );
+    const padding = () =>
+      flat(screen.getByRole('radio', { name: 'English' }).props.style).paddingHorizontal;
+    await measure(65);
+    expect(padding()).toBeUndefined();
+    await measure(104);
+    expect(padding()).toBe(6);
   });
 
   it('keeps each option at least as wide as its longest word, with room around it', async () => {
