@@ -264,6 +264,12 @@ phone and with larger text, and that on the small phone no Account control
 overlaps, clips or breaks a word (`e2e/web/account-delete-link.spec.ts`; it
 deletes its own throwaway users through the API).
 
+The same measurements run on the driver profile form, request details, the
+active request, the driver's job and "report a problem", in every language, on
+the small phone at normal and larger text (`e2e/web/large-text-screens.spec.ts`).
+It answers the API in the browser, so it needs only the two web apps and the
+Auth emulator, and `E2E_SHOTS_DIR` makes it write a screenshot of each screen.
+
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
 for each variant. `pnpm share both` provides that on the default ports
 (customer 8081, driver 8082); or start your own, with the web apps pointed at

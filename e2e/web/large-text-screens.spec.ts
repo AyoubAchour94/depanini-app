@@ -1,0 +1,396 @@
+import { readFileSync } from 'node:fs';
+
+import { expect, type Page, type Route, test } from '@playwright/test';
+
+import { enlargeText, layoutProblems, scrollTo } from './layout';
+import { stubMap } from './mapStub';
+
+// The driver profile form, request details, the active request, the driver's
+// job and "report a problem" on a small phone, in English, French and Arabic,
+// at normal and larger text: no option or button overlaps, clips or breaks a
+// word, and each one is a 44px target (#199). The API is answered in the
+// browser, so every state can be shown; it needs both web apps and the Auth
+// emulator. E2E_SHOTS_DIR also writes a screenshot of each screen.
+const CUSTOMER_URL = (process.env.E2E_CUSTOMER_URL ?? 'http://localhost:8081').replace(/\/$/, '');
+const DRIVER_URL = (process.env.E2E_DRIVER_URL ?? 'http://localhost:8082').replace(/\/$/, '');
+const API_ORIGIN = new URL(process.env.E2E_API_URL ?? 'http://localhost:3000').origin;
+const AUTH_EMULATOR = (process.env.E2E_AUTH_EMULATOR ?? 'http://127.0.0.1:9099').replace(/\/$/, '');
+const SHOTS_DIR = process.env.E2E_SHOTS_DIR;
+
+const PHONE = { width: 360, height: 640 };
+/** How much the second pass enlarges every text, like a large system font. */
+const LARGE_TEXT = 1.6;
+const PASSWORD = 'Passw0rd!e2e';
+const run = Date.now().toString(36);
+const TUNIS = { latitude: 36.8065, longitude: 10.1815 };
+const TRIP_ID = '7b0c8f2e-5d1a-4c3b-9e6f-2a1b3c4d5e6f';
+const LANGUAGES = ['en', 'fr', 'ar'] as const;
+type Language = (typeof LANGUAGES)[number];
+
+type Messages = Record<string, any>;
+const copy = (code: Language, file: string) =>
+  JSON.parse(readFileSync(`apps/mobile/src/i18n/locales/${code}/${file}.json`, 'utf8')) as Messages;
+
+const PICKUP = { ...TUNIS, address: 'Avenue Habib Bourguiba 42, 1001 Tunis, Tunisie' };
+const DROPOFF = {
+  latitude: 36.8782,
+  longitude: 10.3247,
+  address: 'Avenue de la Liberté 12, 2078 La Marsa, Tunisie',
+};
+const minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
+
+const request = (status: string, extra: object = {}) => ({
+  id: TRIP_ID,
+  status,
+  pickup: PICKUP,
+  dropoff: DROPOFF,
+  vehicleType: 'car',
+  problemType: 'breakdown',
+  note: 'Front left wheel is stuck',
+  distanceM: 18_400,
+  suggestedFare: 80,
+  proposedFare: 85,
+  createdAt: minutes(-2),
+  expiresAt: minutes(14),
+  ...extra,
+});
+const assigned = (tripStage: string, extra: object = {}) =>
+  request('assigned', {
+    tripStage,
+    agreedFare: 85,
+    assignedAt: minutes(-6),
+    ...extra,
+  });
+// The driver is there: cancelling now needs a reason.
+const ofCustomer = assigned('arrived', {
+  driver: {
+    fullName: 'Sami Bouzid',
+    phone: '+21655666777',
+    truckType: 'flatbed',
+    plateNumber: '123 TU 4567',
+  },
+});
+const job = (tripStage: string) =>
+  assigned(tripStage, { customer: { fullName: 'Amine Trabelsi', phone: '+21622333444' } });
+const completed = request('completed', {
+  agreedFare: 85,
+  expiresAt: minutes(-30),
+  completedAt: minutes(-10),
+});
+const offer = {
+  id: '11111111-1111-4111-8111-111111111111',
+  requestId: TRIP_ID,
+  fare: 95,
+  etaMin: 11,
+  distanceToPickupM: 5_200,
+  status: 'pending',
+  expiresAt: minutes(3),
+  createdAt: minutes(-1),
+  driver: { fullName: 'Nizar Hamdi', truckType: 'wheel_lift', rating: { average: 4.8, count: 37 } },
+};
+
+const CUSTOMER_PROFILE = { fullName: 'Amine Trabelsi', phone: '+21622333444' };
+const DRIVER_PROFILE = {
+  fullName: 'Karim Ben Salah',
+  phone: '+21655666777',
+  truckType: 'flatbed',
+  plateNumber: '123 TU 4567',
+};
+
+/** What the browser-side API answers; a screen sets it before opening. */
+interface ApiState {
+  profile: boolean;
+  active: unknown;
+  job: unknown;
+}
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': '*',
+  'access-control-allow-methods': '*',
+};
+
+async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) {
+  const json = (route: Route, body: unknown, status = 200) =>
+    route.fulfill({
+      status,
+      contentType: 'application/json',
+      headers: CORS,
+      body: JSON.stringify(body),
+    });
+  const maybe = (route: Route, body: unknown) =>
+    body === null ? route.fulfill({ status: 204, headers: CORS }) : json(route, body);
+
+  await page.route(new RegExp(`^${API_ORIGIN.replace(/[.]/g, '\\.')}/`), (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (route.request().method() === 'OPTIONS') {
+      return route.fulfill({ status: 204, headers: CORS });
+    }
+    if (pathname === '/me') {
+      return json(route, {
+        id: '0b5c1d2e-3f4a-4b6c-8d7e-9f0a1b2c3d4e',
+        email: 'e2e-large-text@example.com',
+        customerProfile: app === 'customer' && state.profile ? CUSTOMER_PROFILE : null,
+        driverProfile: app === 'driver' && state.profile ? DRIVER_PROFILE : null,
+      });
+    }
+    if (pathname === '/tow-requests/active') return maybe(route, state.active);
+    if (pathname === '/driver/job') return maybe(route, state.job);
+    if (pathname === '/tow-requests') return json(route, { items: [completed], nextCursor: null });
+    if (pathname === `/tow-requests/${TRIP_ID}`) return json(route, completed);
+    if (pathname === `/tow-requests/${TRIP_ID}/offers`) return json(route, [offer]);
+    if (pathname.endsWith('/reports')) return json(route, []);
+    return json(route, { message: 'not found' }, 404);
+  });
+  // No live socket: the screens read what is above.
+  await page.routeWebSocket(
+    (url) => url.host === new URL(API_ORIGIN).host && url.pathname === '/ws',
+    () => {},
+  );
+}
+
+async function emulator(endpoint: string, body: object) {
+  const res = await fetch(
+    `${AUTH_EMULATOR}/identitytoolkit.googleapis.com/v1/accounts:${endpoint}?key=fake-api-key`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+  );
+  expect(res.status, `emulator ${endpoint}`).toBe(200);
+  return (await res.json()) as { idToken: string };
+}
+
+/** Drags the map sheet to its highest snap point, where its content scrolls. */
+async function openSheet(page: Page) {
+  const grabber = page.locator('[data-testid="map-sheet-grabber"]:visible');
+  const card = page.locator('[data-testid="map-sheet-panel"]:visible');
+  // The home screen has a sheet too: wait until it has made way for this one.
+  await expect(grabber).toHaveCount(1);
+  await expect(grabber).toBeVisible();
+  let last = -1;
+  for (let i = 0; i < 4; i += 1) {
+    const box = (await grabber.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, 0, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(600);
+    const { height } = (await card.boundingBox())!;
+    if (Math.abs(height - last) < 1) return;
+    last = height;
+  }
+}
+
+/** A screenshot per screenful, scrolling every scrolling area together. */
+async function shoot(page: Page, name: string) {
+  if (!SHOTS_DIR) return;
+  await scrollTo(page, 'top');
+  for (let part = 1; part <= 8; part += 1) {
+    await page.screenshot({ path: `${SHOTS_DIR}/${name}-${part}.png` });
+    const moved = await page.evaluate(() => {
+      let any = false;
+      for (const el of document.querySelectorAll('*')) {
+        if (!/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
+        const before = el.scrollTop;
+        el.scrollTop += el.clientHeight * 0.8;
+        any ||= el.scrollTop > before + 1;
+      }
+      return any;
+    });
+    if (!moved) break;
+  }
+  await scrollTo(page, 'top');
+}
+
+/** Checks the screen in view at normal and at larger text. Reload before the next screen. */
+async function check(page: Page, where: string, { sheet = false } = {}) {
+  if (sheet) await openSheet(page);
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(500);
+  await shoot(page, `${where}-normal`);
+  // Soft, so one run lists every screen that is wrong.
+  await expect
+    .soft(async () => expect(await layoutProblems(page)).toEqual([]), `${where}, normal text`)
+    .toPass({ timeout: 3_000 });
+  await enlargeText(page, LARGE_TEXT);
+  if (sheet) await openSheet(page);
+  await page.waitForTimeout(500);
+  await shoot(page, `${where}-large`);
+  await expect
+    .soft(async () => expect(await layoutProblems(page)).toEqual([]), `${where}, large text`)
+    .toPass({ timeout: 3_000 });
+}
+
+for (const app of ['customer', 'driver'] as const) {
+  for (const code of LANGUAGES) {
+    test(`${app} screens at large text, ${code}`, async ({ browser }) => {
+      test.setTimeout(5 * 60_000);
+      const url = app === 'customer' ? CUSTOMER_URL : DRIVER_URL;
+      const email = `e2e-large-text-${app}-${code}-${run}@example.com`;
+      const { idToken } = await emulator('signUp', {
+        email,
+        password: PASSWORD,
+        returnSecureToken: true,
+      });
+      const context = await browser.newContext({
+        locale: 'en-US',
+        viewport: PHONE,
+        geolocation: TUNIS,
+        permissions: ['geolocation'],
+      });
+      try {
+        const page = await context.newPage();
+        const state: ApiState = { profile: true, active: null, job: null };
+        await stubMap(page, 'light');
+        await mockApi(page, app, state);
+        await page.goto(url);
+        const field = (label: string) => page.locator(`[aria-label="${label}"]:visible`);
+        const button = (name: string) => page.getByRole('button', { name, exact: true });
+        const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+        const text = (value: string) =>
+          page.getByText(value, { exact: true }).locator('visible=true').first();
+        await field('Email').fill(email, { timeout: 120_000 });
+        await field('Password').fill(PASSWORD);
+        await button('Sign in').click();
+        await expect(field('Password')).toHaveCount(0);
+        await page.evaluate((language) => {
+          window.localStorage.setItem('depanini.languagePreference', language);
+        }, code);
+
+        const account = copy(code, 'account');
+        const profile = copy(code, 'profile');
+        const driver = copy(code, 'driver');
+        const trip = copy(code, 'trip');
+        const home = copy(code, 'request');
+        const where = (screen: string) => `${code}-${app}-${screen}`;
+        // A fresh load (normal text again). Signed-in screens are reached from the home
+        // screen like a user does: a link to one lands on home while the account loads.
+        const open = async () => {
+          await page.goto(url);
+          await expect(page.locator('html')).toHaveAttribute('dir', code === 'ar' ? 'rtl' : 'ltr');
+        };
+
+        if (app === 'driver') {
+          // The driver profile form: both onboarding steps, then editing.
+          state.profile = false;
+          await open();
+          await expect(button(profile.next)).toBeVisible();
+          await check(page, where('onboarding-1'));
+          await open();
+          await page.locator('input:visible').nth(0).fill(DRIVER_PROFILE.fullName);
+          await page.locator('input:visible').nth(1).fill(DRIVER_PROFILE.phone);
+          await button(profile.next).click();
+          await button(profile.finish).click(); // Shows the validation messages.
+          await check(page, where('onboarding-2'));
+          await expect(button(account.signOut)).toBeVisible();
+
+          state.profile = true;
+          await open();
+          await button(account.title).click();
+          await button(account.editDetails).click();
+          await expect(button(profile.save)).toBeVisible();
+          await check(page, where('profile'));
+
+          for (const stage of ['accepted', 'en_route', 'arrived', 'towing']) {
+            state.job = job(stage);
+            await open();
+            await button(driver.jobCardAction).click();
+            await expect(
+              page.locator('[data-testid="map-sheet-footer"]:visible [role="button"]'),
+            ).toBeVisible();
+            await check(page, where(`job-${stage}`), { sheet: true });
+          }
+          // The reasons with their "pick one" message, after trying to cancel without one.
+          state.job = job('accepted');
+          await open();
+          await button(driver.jobCardAction).click();
+          await expect(button(driver.cancelJob)).toBeVisible();
+          await openSheet(page);
+          await button(driver.cancelJob).click();
+          await expect(text(driver.cancelReasonRequired)).toBeVisible();
+          await check(page, where('job-cancel'), { sheet: true });
+        } else {
+          // Request details, reached like a customer does.
+          await page.route(/\/search\/geocode\/v6\/forward/, (route) =>
+            route.fulfill({
+              contentType: 'application/json',
+              headers: { 'access-control-allow-origin': '*' },
+              body: JSON.stringify({
+                type: 'FeatureCollection',
+                features: [
+                  {
+                    type: 'Feature',
+                    geometry: { type: 'Point', coordinates: [10.3247, 36.8782] },
+                    properties: {
+                      name: 'La Marsa',
+                      full_address: DROPOFF.address,
+                      place_formatted: 'La Marsa, Tunisie',
+                    },
+                  },
+                ],
+              }),
+            }),
+          );
+          await open();
+          await button(home.requestTow).click();
+          await expect(button(home.confirmPickup)).toBeEnabled({ timeout: 30_000 });
+          await button(home.confirmPickup).click();
+          await field(home.dropoffLabel).fill('marsa');
+          await page.getByRole('button', { name: /Marsa/ }).first().click();
+          await button(home.next).click(); // Shows the validation messages.
+          await radio(home.vehicleOptions.motorcycle).click();
+          await radio(home.problemOptions.out_of_fuel).click();
+          await check(page, where('details'));
+
+          // The active request: waiting with an offer, assigned, then over.
+          const openActive = async () => {
+            await open();
+            await button(home.viewRequest).click();
+          };
+          state.active = request('open');
+          await openActive();
+          await expect(button(home.accept)).toBeVisible();
+          await check(page, where('active-open'), { sheet: true });
+
+          state.active = ofCustomer;
+          await openActive();
+          await expect(button(home.cancelRequest)).toBeVisible();
+          await openSheet(page);
+          await button(home.cancelRequest).click(); // Shows the validation message.
+          await expect(text(home.cancelReasonRequired)).toBeVisible();
+          await check(page, where('active-assigned'), { sheet: true });
+
+          // Over: the request is still open when the screen is reached, then has expired.
+          state.active = request('open');
+          await openActive();
+          await expect(button(home.accept)).toBeVisible();
+          state.active = request('expired', { expiresAt: minutes(-1) });
+          await page.evaluate(() => {
+            window.dispatchEvent(new Event('focus'));
+            document.dispatchEvent(new Event('visibilitychange'));
+          });
+          await expect(button(home.requestAgain)).toBeVisible();
+          await check(page, where('active-expired'));
+
+          // Report a problem, on a past trip.
+          state.active = null;
+          const openTrip = async () => {
+            await open();
+            await button(account.title).click();
+            await button(home.myRequests).click();
+            await page.getByRole('button').filter({ hasText: 'La Marsa' }).first().click();
+          };
+          await openTrip();
+          await expect(button(trip.reportLink)).toBeVisible();
+          await check(page, where('report-link'));
+          await openTrip();
+          await button(trip.reportLink).click();
+          await button(trip.reportSend).click(); // Shows the validation messages.
+          await radio(trip.reportCategories.overcharged).click();
+          await check(page, where('report'));
+        }
+      } finally {
+        await context.close();
+        await emulator('delete', { idToken });
+      }
+    });
+  }
+}
