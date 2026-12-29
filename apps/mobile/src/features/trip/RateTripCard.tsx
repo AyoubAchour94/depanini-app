@@ -5,7 +5,7 @@ import {
   VALIDATION,
 } from '@depanini/shared';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { apiErrorText } from '@/api/errorText';
@@ -16,6 +16,7 @@ import { translate, validationText } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { Chip } from '@/ui/Chip';
 import { Text } from '@/ui/Text';
 import { TextField } from '@/ui/TextField';
 
@@ -119,25 +120,14 @@ export function RateTripCard({ side, requestId }: { side: RatingSide; requestId:
         {Object.entries(labels).map(([tag, label]) => {
           const selected = tags.includes(tag);
           return (
-            <Pressable
+            <Chip
               key={tag}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: selected }}
+              role="checkbox"
+              label={label}
+              selected={selected}
               disabled={submit.isPending}
               onPress={() => toggle(tag)}
-              style={[
-                styles.chip,
-                {
-                  borderRadius: theme.radius.full,
-                  borderColor: selected ? theme.color.brandAccent : theme.color.line,
-                  backgroundColor: selected ? theme.color.brandTint : 'transparent',
-                },
-              ]}
-            >
-              <Text variant={selected ? 'label' : 'caption'} style={styles.chipLabel}>
-                {label}
-              </Text>
-            </Pressable>
+            />
           );
         })}
       </View>
@@ -163,7 +153,5 @@ export function RateTripCard({ side, requestId }: { side: RatingSide; requestId:
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 36, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1 },
-  chipLabel: { fontSize: 14 },
   counter: { alignSelf: 'flex-end' },
 });

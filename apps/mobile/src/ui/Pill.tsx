@@ -18,10 +18,11 @@ interface PillProps {
   icon?: ReactNode;
   /** A coloured status dot before the label, for the neutral pill ("Live"). */
   dot?: boolean;
+  testID?: string;
 }
 
 /** A status pill or tag. */
-export function Pill({ label, tone = 'neutral', icon, dot }: PillProps) {
+export function Pill({ label, tone = 'neutral', icon, dot, testID }: PillProps) {
   const t = useTheme();
   const c = t.color;
   const tinted = {
@@ -34,6 +35,7 @@ export function Pill({ label, tone = 'neutral', icon, dot }: PillProps) {
   if (tone === 'neutral') {
     return (
       <View
+        testID={testID}
         style={[
           styles.floating,
           {
@@ -56,7 +58,7 @@ export function Pill({ label, tone = 'neutral', icon, dot }: PillProps) {
 
   const { bg, fg } = tinted[tone];
   return (
-    <View style={[styles.tag, { backgroundColor: bg, borderRadius: t.radius.xs }]}>
+    <View testID={testID} style={[styles.tag, { backgroundColor: bg, borderRadius: t.radius.xs }]}>
       {icon}
       <Text variant="micro" style={[styles.tagLabel, { color: fg }]}>
         {label}
@@ -67,14 +69,17 @@ export function Pill({ label, tone = 'neutral', icon, dot }: PillProps) {
 
 const styles = StyleSheet.create({
   floating: {
-    height: 44,
+    // A minimum: with large text the label takes more lines and the pill grows.
+    minHeight: 44,
+    maxWidth: '100%',
+    paddingVertical: 6,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     alignSelf: 'flex-start',
   },
-  floatingLabel: { fontSize: 15 },
+  floatingLabel: { fontSize: 15, flexShrink: 1 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   tag: {
     paddingHorizontal: 7,
@@ -83,8 +88,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     alignSelf: 'flex-start',
-    // With large text a long tag takes two lines instead of covering what is beside it.
+    // With large text a long tag takes two lines instead of running off its row.
     maxWidth: '100%',
+    flexShrink: 1,
   },
   tagLabel: { flexShrink: 1 },
 });

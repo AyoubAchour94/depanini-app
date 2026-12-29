@@ -192,7 +192,7 @@ describe('ChoiceField', () => {
     await fireEvent(screen.getByLabelText('Language'), 'layout', {
       nativeEvent: { layout: { width: 144 } },
     });
-    // Each share is 68: a 65 label fills it, between the borders.
+    // Each share is 68: a 65 label would fill it, between the borders.
     const measure = (width: number) =>
       fireEvent(
         screen.getAllByText('Français', { includeHiddenElements: true }).at(-1)!,
@@ -203,10 +203,37 @@ describe('ChoiceField', () => {
       );
     const padding = () =>
       flat(screen.getByRole('radio', { name: 'English' }).props.style).paddingHorizontal;
-    await measure(65);
+    await measure(57);
     expect(padding()).toBeUndefined();
     await measure(104);
     expect(padding()).toBe(6);
+  });
+
+  it('with reflow, sizes options by their labels once one would nearly touch its sides', async () => {
+    await render(
+      <ChoiceField
+        reflow
+        label="Language"
+        options={[
+          { value: 'en', label: 'English' },
+          { value: 'fr', label: 'Français' },
+        ]}
+        value="fr"
+        onChange={jest.fn()}
+      />,
+    );
+    await fireEvent(screen.getByLabelText('Language'), 'layout', {
+      nativeEvent: { layout: { width: 144 } },
+    });
+    // 64 and the borders are 67 of a share of 68: under 4 is left on each side.
+    await fireEvent(
+      screen.getAllByText('Français', { includeHiddenElements: true }).at(-1)!,
+      'layout',
+      { nativeEvent: { layout: { width: 64 } } },
+    );
+    const style = flat(screen.getByRole('radio', { name: 'English' }).props.style);
+    expect(style).toMatchObject({ flexBasis: 'auto', flexGrow: 1, paddingHorizontal: 4 });
+    expect(style.minWidth).toBeUndefined();
   });
 
   it('keeps each option at least as wide as its longest word, with room around it', async () => {
@@ -261,6 +288,15 @@ describe('Chip', () => {
   });
 });
 
+describe('Chip target', () => {
+  it('is a 44px target around the 36px chip', async () => {
+    await render(<Chip label="90" role="radio" onPress={jest.fn()} />);
+    const target = flat(screen.getByRole('radio', { name: '90' }).props.style);
+    // 4 above and below the chip, taken back by the margins: nothing around it moves.
+    expect(target).toMatchObject({ paddingVertical: 4, marginVertical: -4 });
+  });
+});
+
 describe('Avatar', () => {
   it('shows initials and keeps the same colour for a name', async () => {
     expect(initialsOf('Sami Ben Ali')).toBe('SA');
@@ -289,6 +325,22 @@ describe('Pill', () => {
     expect(screen.getByText('Live')).toBeOnTheScreen();
     expect(screen.getByText('Your fare')).toBeOnTheScreen();
   });
+
+  it('lets a long tag wrap instead of running off its row', async () => {
+    await render(<Pill label="Uploaded (3 pages)" tone="success" testID="tag" />);
+    expect(flat(screen.getByTestId('tag').props.style)).toMatchObject({
+      flexShrink: 1,
+      maxWidth: '100%',
+    });
+    expect(flat(screen.getByText('Uploaded (3 pages)').props.style).flexShrink).toBe(1);
+  });
+
+  it('grows the floating pill with its text', async () => {
+    await render(<Pill label="Live" testID="pill" />);
+    const style = flat(screen.getByTestId('pill').props.style);
+    expect(style).toMatchObject({ minHeight: 44, maxWidth: '100%' });
+    expect(style.height).toBeUndefined();
+  });
 });
 
 describe('RoundButton', () => {
@@ -312,6 +364,8 @@ describe('RoundButton', () => {
     const { style } = screen.getByRole('button', { name: 'Call' }).props;
     expect(flat(style)).toMatchObject({ minWidth: 56, height: 56 });
     expect(flat(style).width).toBeUndefined();
+    // Room beside a word such as "Appeler".
+    expect(flat(style).paddingHorizontal).toBe(8);
   });
 });
 
@@ -322,6 +376,27 @@ describe('StageBar', () => {
     expect(bar.props.accessibilityValue).toMatchObject({ now: 1, max: 3 });
     expect(screen.getByText('Heading')).toBeOnTheScreen();
     expect(screen.getByText('Done')).toBeOnTheScreen();
+  });
+
+  it('moves the stages onto two rows, then one a row, rather than breaking a word', async () => {
+    await render(<StageBar stages={['Accepted', 'On the way', 'Arrived', 'Towing']} current={0} />);
+    await fireEvent(screen.getByRole('progressbar'), 'layout', {
+      nativeEvent: { layout: { width: 318 } },
+    });
+    const copy = screen.getByText('Accepted\nOn\nthe\nway\nArrived\nTowing', {
+      includeHiddenElements: true,
+      normalizer: (text) => text,
+    });
+    const measure = (width: number) =>
+      fireEvent(copy, 'layout', { nativeEvent: { layout: { width } } });
+    const stage = () => flat(screen.getAllByTestId('stage')[0]!.props.style);
+    // Four in a row have 75 each.
+    await measure(75);
+    expect(stage()).toMatchObject({ flex: 1 });
+    await measure(90);
+    expect(stage()).toMatchObject({ width: 156 });
+    await measure(200);
+    expect(stage()).toMatchObject({ width: 318 });
   });
 
   it('shows a caption under each label when given', async () => {

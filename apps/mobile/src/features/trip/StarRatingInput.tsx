@@ -28,7 +28,7 @@ export function StarRatingInput({
           accessibilityLabel={t.starsLabel(n)}
           accessibilityState={{ selected: n === value, disabled }}
           disabled={disabled}
-          hitSlop={4}
+          style={styles.target}
           onPress={() => onChange(n)}
         >
           <Text
@@ -43,6 +43,10 @@ export function StarRatingInput({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 8 },
+  // The stars reach 4px into the padding around them, which keeps five on one row
+  // at large text; larger still, the last ones take a second row.
+  row: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 22 },
+  // A 44px target around the 22px line; the margins leave the layout as it was.
+  target: { minWidth: 46, paddingVertical: 11, marginVertical: -11, alignItems: 'center' },
   star: { fontSize: 36 },
 });

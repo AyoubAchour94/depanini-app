@@ -16,8 +16,9 @@ interface ChoiceFieldProps<T extends string> {
   /** Wrap onto several rows instead of one (for many options). */
   wrap?: boolean;
   /**
-   * One row of equal widths while every label fits its share; a label that does
-   * not (large system text) moves options onto more rows instead of breaking a word.
+   * One row of equal widths while every label fits its share with room beside it.
+   * Then widths follow the labels, and with large system text options move onto
+   * more rows instead of breaking a word.
    */
   reflow?: boolean;
 }
@@ -50,6 +51,11 @@ export function ChoiceField<T extends string>({
   const reflowed =
     share !== undefined &&
     options.some((option) => (widths[option.value] ?? 0) + 2 * BORDER > share + 1);
+  // Every label fits its share, but one would all but touch its sides.
+  const tight =
+    share !== undefined &&
+    !reflowed &&
+    options.some((option) => (widths[option.value] ?? 0) + 2 * (LABEL_ROOM + BORDER) > share);
   return (
     <View style={styles.field}>
       <Text variant="label">{label}</Text>
@@ -70,7 +76,10 @@ export function ChoiceField<T extends string>({
               onPress={() => onChange(option.value)}
               style={[
                 styles.option,
-                share === undefined ? styles.optionEqual : [styles.optionFit, { minWidth: share }],
+                share === undefined
+                  ? styles.optionEqual
+                  : [styles.optionFit, !tight && { minWidth: share }],
+                tight && styles.optionTight,
                 reflowed && styles.optionReflowed,
                 wrap && styles.optionWrapped,
                 word !== undefined && { minWidth: word + 2 * WORD_ROOM + 2 * BORDER },
@@ -118,6 +127,8 @@ const GAP = 8;
 const BORDER = 1.5;
 /** The least space between an option's longest word and its border. */
 const WORD_ROOM = 6;
+/** The same for a whole label in a `reflow` row. */
+const LABEL_ROOM = 4;
 
 const styles = StyleSheet.create({
   field: { gap: 6 },
@@ -132,6 +143,7 @@ const styles = StyleSheet.create({
   optionEqual: { flex: 1 },
   // Not the `flex` shorthand: on Android and iOS it sets the basis to 0, hiding the label's width.
   optionFit: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
+  optionTight: { paddingHorizontal: LABEL_ROOM },
   optionReflowed: { paddingHorizontal: 6 },
   optionWrapped: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 6 },
   optionText: { textAlign: 'center' },
