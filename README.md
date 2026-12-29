@@ -288,11 +288,12 @@ phone and with larger text, and that on the small phone no Account control
 overlaps, clips or breaks a word (`e2e/web/account-delete-link.spec.ts`; it
 deletes its own throwaway users through the API).
 
-The same measurements run on the driver profile form, request details, the
-active request, the driver's job and "report a problem", in every language, on
-the small phone at normal and larger text (`e2e/web/large-text-screens.spec.ts`).
-It answers the API in the browser, so it needs only the two web apps and the
-Auth emulator, and `E2E_SHOTS_DIR` makes it write a screenshot of each screen.
+The same measurements run on the driver profile form and verification, request
+details, the active request, the driver's job and "report a problem", in every
+language, on the small phone at normal and larger text
+(`e2e/web/large-text-screens.spec.ts`). It answers the API in the browser, so
+it needs only the two web apps and the Auth emulator, and `E2E_SHOTS_DIR`
+makes it write a screenshot of each screen.
 
 `e2e/web/google-sign-in.spec.ts` signs in through the emulator's own Google
 window: a new and a returning user, a password account with the same email, a

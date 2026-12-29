@@ -132,7 +132,7 @@ export function VerificationScreen() {
                 />
               </View>
               {pages.map((page) => (
-                <View key={page.id} style={styles.page}>
+                <View key={page.id} style={[styles.page, editable ? styles.removable : null]}>
                   <Text tone="muted" style={styles.fill}>
                     {t.pageLine(
                       page.page,
@@ -289,5 +289,7 @@ const styles = StyleSheet.create({
   card: {},
   kindHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   page: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  // Keeps the 44px target of "Remove page" inside its row, clear of the next one.
+  removable: { minHeight: 44 },
   actions: { flexDirection: 'row', flexWrap: 'wrap' },
 });

@@ -5,8 +5,8 @@ import { expect, type Page, type Route, test } from '@playwright/test';
 import { enlargeText, layoutProblems, scrollTo } from './layout';
 import { stubMap } from './mapStub';
 
-// The driver profile form, request details, the active request, the driver's
-// job and "report a problem" on a small phone, in English, French and Arabic,
+// The driver profile form and verification, request details, the active request,
+// the driver's job and "report a problem" on a small phone, in English, French and Arabic,
 // at normal and larger text: no option or button overlaps, clips or breaks a
 // word, and each one is a 44px target (#199). The API is answered in the
 // browser, so every state can be shown; it needs both web apps and the Auth
@@ -18,6 +18,8 @@ const AUTH_EMULATOR = (process.env.E2E_AUTH_EMULATOR ?? 'http://127.0.0.1:9099')
 const SHOTS_DIR = process.env.E2E_SHOTS_DIR;
 
 const PHONE = { width: 360, height: 640 };
+/** Wide enough for each uploaded page and its "Remove page" link to share a line. */
+const WIDE_PHONE = { width: 430, height: 932 };
 /** How much the second pass enlarges every text, like a large system font. */
 const LARGE_TEXT = 1.6;
 const PASSWORD = 'Passw0rd!e2e';
@@ -97,11 +99,26 @@ const DRIVER_PROFILE = {
   plateNumber: '123 TU 4567',
 };
 
+// Several pages of one kind: their "Remove page" links are stacked.
+const verification = {
+  status: 'unsubmitted',
+  documents: [1, 2, 3].map((n) => ({
+    id: `22222222-2222-4222-8222-22222222222${n}`,
+    kind: 'licence',
+    page: n,
+    contentType: 'image/jpeg',
+    sizeBytes: 1_200_000,
+    createdAt: minutes(-5),
+  })),
+  missingKinds: ['registration', 'insurance', 'national_id'],
+};
+
 /** What the browser-side API answers; a screen sets it before opening. */
 interface ApiState {
   profile: boolean;
   active: unknown;
   job: unknown;
+  verification?: unknown;
 }
 
 const CORS = {
@@ -136,6 +153,9 @@ async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) 
     }
     if (pathname === '/tow-requests/active') return maybe(route, state.active);
     if (pathname === '/driver/job') return maybe(route, state.job);
+    if (pathname === '/driver/verification' && state.verification) {
+      return json(route, state.verification);
+    }
     if (pathname === '/tow-requests') return json(route, { items: [completed], nextCursor: null });
     if (pathname === `/tow-requests/${TRIP_ID}`) return json(route, completed);
     if (pathname === `/tow-requests/${TRIP_ID}/offers`) return json(route, [offer]);
@@ -283,6 +303,20 @@ for (const app of ['customer', 'driver'] as const) {
           await expect(button(account.signOut)).toBeVisible();
 
           state.profile = true;
+          state.verification = verification;
+          await open();
+          await button(copy(code, 'verification').homeCardOpen).click();
+          await expect(page.getByRole('button', { name: /3/ })).toBeVisible();
+          await check(page, where('verification'));
+          // Single-line rows put those links closest together.
+          await page.setViewportSize(WIDE_PHONE);
+          await open();
+          await button(copy(code, 'verification').homeCardOpen).click();
+          await expect(page.getByRole('button', { name: /3/ })).toBeVisible();
+          await check(page, where('verification-wide'));
+          await page.setViewportSize(PHONE);
+          state.verification = undefined;
+
           await open();
           await button(account.title).click();
           await button(account.editDetails).click();
