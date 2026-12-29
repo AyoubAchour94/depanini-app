@@ -142,6 +142,13 @@ describe('AccountScreen language setting', () => {
     expect(i18n.language).toBe('ar');
   });
 
+  it('lets a long email wrap before its @ and dots, not inside a word', async () => {
+    mockMe = { email: 'amine.trabelsi@example.com', driverProfile: null };
+    await renderScreen();
+    // Zero-width spaces: places where the line may break.
+    expect(screen.getByText('amine\u200B.trabelsi\u200B@example\u200B.com')).toBeOnTheScreen();
+  });
+
   it('follows the phone under System', async () => {
     mockDeviceLanguages = ['de', 'ar'];
     await renderScreen();
