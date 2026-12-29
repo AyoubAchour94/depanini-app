@@ -49,7 +49,7 @@ export function Button({
         accessibilityLabel={accessibilityLabel}
         onPress={onPress}
         disabled={inactive}
-        hitSlop={8}
+        style={styles.linkTarget}
       >
         <Text variant="bodyStrong" tone={linkTone} style={styles.link}>
           {title}
@@ -104,4 +104,6 @@ const styles = StyleSheet.create({
   },
   title: { textAlign: 'center' },
   link: { textAlign: 'center' },
+  // A 44px target around the 22px line; the margins leave the layout as it was.
+  linkTarget: { paddingVertical: 11, marginVertical: -11 },
 });

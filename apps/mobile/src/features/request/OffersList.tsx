@@ -1,4 +1,5 @@
 import type { CustomerOffer, TowRequest } from '@depanini/shared';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
@@ -13,6 +14,7 @@ import { Divider } from '@/ui/Divider';
 import { Num } from '@/ui/Num';
 import { Pill } from '@/ui/Pill';
 import { Text } from '@/ui/Text';
+import { WidestWord } from '@/ui/WidestWord';
 
 import { confirmAccept } from './confirm';
 import { useRequestStrings } from './strings';
@@ -31,6 +33,9 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
   const offers = useOffers(request.id, { poll: focused });
   const accept = useAcceptOffer();
   const decline = useDeclineOffer();
+  // The widest word of each button's title: with large text the buttons grow to hold theirs.
+  const [declineWord, setDeclineWord] = useState(0);
+  const [acceptWord, setAcceptWord] = useState(0);
 
   const onAccept = async (offer: CustomerOffer) => {
     if (!(await confirmAccept(offer.driver.fullName, offer.fare))) return;
@@ -50,6 +55,8 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
         </Text>
       </View>
       <Text tone="muted">{list.length > 0 ? t.offersHint : t.waitingHint}</Text>
+      <WidestWord words={t.decline.split(/\s+/)} variant="button" onWidth={setDeclineWord} />
+      <WidestWord words={t.accept.split(/\s+/)} variant="button" onWidth={setAcceptWord} />
       {offers.isError && !offers.data ? <Text tone="danger">{t.offersFailed}</Text> : null}
       {accept.isError ? (
         <Text tone="danger">
@@ -100,7 +107,7 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
               </View>
             </View>
             <View style={styles.actions}>
-              <View style={styles.decline}>
+              <View style={[styles.decline, { minWidth: declineWord + BUTTON_PADDING }]}>
                 <Button
                   kind="secondary"
                   title={t.decline}
@@ -108,7 +115,7 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
                   onPress={() => decline.mutate(offer.id)}
                 />
               </View>
-              <View style={styles.accept}>
+              <View style={[styles.accept, { minWidth: acceptWord + BUTTON_PADDING }]}>
                 <Button title={t.accept} disabled={busy} onPress={() => void onAccept(offer)} />
               </View>
             </View>
@@ -118,6 +125,9 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
     </View>
   );
 }
+
+/** What a `Button` keeps clear at its two sides, together. */
+const BUTTON_PADDING = 40;
 
 const styles = StyleSheet.create({
   header: {
@@ -133,7 +143,7 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1 },
   meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   price: { alignItems: 'flex-end', gap: 2 },
-  actions: { flexDirection: 'row', gap: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   decline: { flex: 1 },
   accept: { flex: 2 },
 });

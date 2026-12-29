@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
@@ -16,9 +16,16 @@ import { Avatar } from '@/ui/Avatar';
 import { Button } from '@/ui/Button';
 import { ChoiceField } from '@/ui/ChoiceField';
 import { Text } from '@/ui/Text';
+import { WidestWord } from '@/ui/WidestWord';
 import { variant } from '@/variant/variant';
 
 import { formatPhone } from './phone';
+
+/**
+ * Lets a long email wrap before its "@" and dots instead of inside a word, by
+ * putting a zero-width space there.
+ */
+const breakableEmail = (email: string) => email.replace(/[@.]/g, '\u200B$&');
 
 /**
  * The signed-in account, this app's profile, and the appearance and language
@@ -33,6 +40,8 @@ export function AccountScreen() {
   const languageSetting = useLanguageSetting();
   const me = useMe();
   const signOut = useSignOut();
+  // The longest stretch of the email that a line cannot break.
+  const [emailWidth, setEmailWidth] = useState(0);
   const profile = me.data ? profileFor(me.data, variant) : null;
   const driverProfile = variant.isDriverApp ? me.data?.driverProfile : null;
   const card = { backgroundColor: t.color.surface, borderRadius: t.radius.xl, padding: t.space[4] };
@@ -54,13 +63,24 @@ export function AccountScreen() {
         style={styles.fill}
         contentContainerStyle={{ padding: t.space[4], gap: t.space[4] }}
       >
+        {/* An email too wide for the room beside the avatar moves under it. */}
         <View style={[card, styles.person, { gap: t.space[4] }]}>
           <Avatar name={profile?.fullName ?? me.data?.email ?? '?'} size={56} />
-          <View style={[styles.fill, { gap: t.space[1] }]}>
+          {me.data?.email ? (
+            <WidestWord
+              // A line also breaks after a hyphen.
+              words={breakableEmail(me.data.email).replaceAll('-', '-\u200B').split('\u200B')}
+              variant={profile ? 'body' : 'heading'}
+              onWidth={setEmailWidth}
+            />
+          ) : null}
+          <View style={[styles.fill, { gap: t.space[1], minWidth: emailWidth }]}>
             {profile ? <Text variant="heading">{profile.fullName}</Text> : null}
             <Text variant={profile ? 'body' : 'heading'} tone={profile ? 'muted' : 'text'}>
               {me.data
-                ? (me.data.email ?? tr('account:noEmail'))
+                ? me.data.email
+                  ? breakableEmail(me.data.email)
+                  : tr('account:noEmail')
                 : me.isError
                   ? tr('account:unavailable')
                   : '…'}
@@ -134,6 +154,6 @@ export function AccountScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  person: { flexDirection: 'row', alignItems: 'center' },
+  person: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   center: { textAlign: 'center' },
 });
