@@ -46,6 +46,18 @@ jest.mock('@react-native-firebase/auth', () => ({
   getIdToken: jest.fn(),
 }));
 
+// Google sign-in has native code only; tests that care override these.
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: {
+    configure: jest.fn(),
+    hasPlayServices: jest.fn(async () => true),
+    hasPreviousSignIn: jest.fn(() => false),
+    signIn: jest.fn(async () => ({ type: 'cancelled', data: null })),
+    signOut: jest.fn(async () => null),
+  },
+  statusCodes: { PLAY_SERVICES_NOT_AVAILABLE: 'PLAY_SERVICES_NOT_AVAILABLE' },
+}));
+
 // In-memory storage; tests that care reset it with `AsyncStorage.clear()`.
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),

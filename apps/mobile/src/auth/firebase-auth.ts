@@ -4,9 +4,11 @@ import {
   deleteUser,
   EmailAuthProvider,
   getAuth,
+  GoogleAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
   sendPasswordResetEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from '@react-native-firebase/auth';
@@ -14,11 +16,10 @@ import {
 import { env } from '@/config/env';
 import { getFirebaseStatus } from '@/firebase/firebase';
 
-/** The signed-in Firebase user, reduced to what the app needs. */
-export interface AuthUser {
-  uid: string;
-  email: string | null;
-}
+import { type AuthUser, type ProviderResult, toAuthUser } from './auth-user';
+import { endGoogleSession, requestGoogleIdToken } from './google-session';
+
+export type { AuthUser };
 
 let emulatorConnected = false;
 
@@ -37,9 +38,7 @@ function auth() {
  */
 export function subscribeToAuth(listener: (user: AuthUser | null) => void): () => void {
   if (!getFirebaseStatus().configured) throw new Error('Firebase is not configured');
-  return onAuthStateChanged(auth(), (user) =>
-    listener(user ? { uid: user.uid, email: user.email } : null),
-  );
+  return onAuthStateChanged(auth(), (user) => listener(user ? toAuthUser(user) : null));
 }
 
 export async function signIn(email: string, password: string): Promise<void> {
@@ -50,11 +49,20 @@ export async function signUp(email: string, password: string): Promise<void> {
   await createUserWithEmailAndPassword(auth(), email, password);
 }
 
+/** Signs in with a Google account, creating the Firebase user the first time. */
+export async function signInWithGoogle(): Promise<ProviderResult> {
+  const idToken = await requestGoogleIdToken();
+  if (!idToken) return 'cancelled';
+  await signInWithCredential(auth(), GoogleAuthProvider.credential(idToken));
+  return 'done';
+}
+
 export async function sendPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(auth(), email);
 }
 
 export async function signOut(): Promise<void> {
+  await endGoogleSession();
   await firebaseSignOut(auth());
 }
 
@@ -71,9 +79,19 @@ export async function reauthenticate(password: string): Promise<void> {
   );
 }
 
+/** {@link reauthenticate} for an account without a password: they choose their Google account again. */
+export async function reauthenticateWithGoogle(): Promise<ProviderResult> {
+  const user = currentUserOrThrow();
+  const idToken = await requestGoogleIdToken();
+  if (!idToken) return 'cancelled';
+  await reauthenticateWithCredential(user, GoogleAuthProvider.credential(idToken));
+  return 'done';
+}
+
 /** Deletes the signed-in Firebase user; the auth listener then reports a sign-out. */
 export async function deleteCurrentUser(): Promise<void> {
   await deleteUser(currentUserOrThrow());
+  await endGoogleSession();
 }
 
 function currentUserOrThrow() {

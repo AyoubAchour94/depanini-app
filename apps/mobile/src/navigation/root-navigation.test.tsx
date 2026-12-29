@@ -33,6 +33,7 @@ jest.mock('@/auth/firebase-auth', () => ({
   sendPasswordReset: jest.fn(async () => {}),
   signOut: jest.fn(async () => {}),
   reauthenticate: jest.fn(async () => {}),
+  reauthenticateWithGoogle: jest.fn(async () => 'done'),
   // Like Firebase, deleting the user signs them out.
   deleteCurrentUser: jest.fn(async () => mockEmitUser(null)),
 }));
@@ -370,9 +371,9 @@ describe('root navigation', () => {
     });
 
     /** Signs in with a complete profile and opens the confirmation screen. */
-    async function openDeleteAccount() {
+    async function openDeleteAccount(user: Partial<AuthUser> = {}) {
       const rendered = await renderApp();
-      await emitSession({ uid: 'u1', email: me.email });
+      await emitSession({ uid: 'u1', email: me.email, ...user });
       expect(await screen.findByText('Home')).toBeOnTheScreen();
       await act(async () => router.push('/delete-account'));
       expect(await screen.findByText('Delete your account?')).toBeOnTheScreen();
@@ -409,6 +410,49 @@ describe('root navigation', () => {
       expect(await screen.findByText('Password is incorrect.')).toBeOnTheScreen();
       expect(requestsWith('DELETE')).toHaveLength(0);
       expect(firebaseAuth.deleteCurrentUser).not.toHaveBeenCalled();
+    });
+
+    describe('for a Google account without a password', () => {
+      const confirm = () =>
+        fireEvent.press(screen.getByRole('button', { name: 'Delete my account' }));
+
+      it('confirms with Google instead of a password', async () => {
+        await openDeleteAccount({ confirmWith: 'google' });
+        expect(screen.queryByLabelText('Password')).toBeNull();
+        await confirm();
+
+        expect(await screen.findByText('Sign in to continue.')).toBeOnTheScreen();
+        expect(firebaseAuth.reauthenticateWithGoogle).toHaveBeenCalledTimes(1);
+        expect(firebaseAuth.reauthenticate).not.toHaveBeenCalled();
+        expect(requestsWith('DELETE')).toHaveLength(1);
+        expect(firebaseAuth.deleteCurrentUser).toHaveBeenCalledTimes(1);
+      });
+
+      it('deletes nothing, silently, when the Google window is closed', async () => {
+        jest.mocked(firebaseAuth.reauthenticateWithGoogle).mockResolvedValueOnce('cancelled');
+        await openDeleteAccount({ confirmWith: 'google' });
+        await confirm();
+
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: 'Delete my account' })).toBeEnabled(),
+        );
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(requestsWith('DELETE')).toHaveLength(0);
+        expect(firebaseAuth.deleteCurrentUser).not.toHaveBeenCalled();
+      });
+
+      it('deletes nothing when they choose another Google account', async () => {
+        jest
+          .mocked(firebaseAuth.reauthenticateWithGoogle)
+          .mockRejectedValueOnce(Object.assign(new Error(), { code: 'auth/user-mismatch' }));
+        await openDeleteAccount({ confirmWith: 'google' });
+        await confirm();
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'That is a different Google account. Choose the one you signed in with.',
+        );
+        expect(requestsWith('DELETE')).toHaveLength(0);
+      });
     });
 
     it('keeps the Firebase user when the API fails', async () => {

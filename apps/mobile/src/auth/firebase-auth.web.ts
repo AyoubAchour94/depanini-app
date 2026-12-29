@@ -4,17 +4,21 @@ import {
   deleteUser,
   EmailAuthProvider,
   getAuth,
+  GoogleAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 
 import { env } from '@/config/env';
 import { getFirebaseStatus } from '@/firebase/firebase';
 
-import type { AuthUser } from './firebase-auth';
+import { type AuthUser, type ProviderResult, toAuthUser } from './auth-user';
+import { authErrorCode } from './errors';
 
 // Web counterpart of firebase-auth.ts: the same functions over the Firebase JS SDK.
 
@@ -35,9 +39,7 @@ function auth() {
  */
 export function subscribeToAuth(listener: (user: AuthUser | null) => void): () => void {
   if (!getFirebaseStatus().configured) throw new Error('Firebase is not configured');
-  return onAuthStateChanged(auth(), (user) =>
-    listener(user ? { uid: user.uid, email: user.email } : null),
-  );
+  return onAuthStateChanged(auth(), (user) => listener(user ? toAuthUser(user) : null));
 }
 
 export async function signIn(email: string, password: string): Promise<void> {
@@ -46,6 +48,11 @@ export async function signIn(email: string, password: string): Promise<void> {
 
 export async function signUp(email: string, password: string): Promise<void> {
   await createUserWithEmailAndPassword(auth(), email, password);
+}
+
+/** Signs in with a Google account, creating the Firebase user the first time. */
+export function signInWithGoogle(): Promise<ProviderResult> {
+  return popupResult(signInWithPopup(auth(), googleProvider()));
 }
 
 export async function sendPasswordReset(email: string): Promise<void> {
@@ -69,9 +76,38 @@ export async function reauthenticate(password: string): Promise<void> {
   );
 }
 
+/** {@link reauthenticate} for an account without a password: they choose their Google account again. */
+export async function reauthenticateWithGoogle(): Promise<ProviderResult> {
+  return popupResult(reauthenticateWithPopup(currentUserOrThrow(), googleProvider()));
+}
+
 /** Deletes the signed-in Firebase user; the auth listener then reports a sign-out. */
 export async function deleteCurrentUser(): Promise<void> {
   await deleteUser(currentUserOrThrow());
+}
+
+function googleProvider() {
+  const provider = new GoogleAuthProvider();
+  // Without it the browser's Google session is reused, and the next person can't pick another account.
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return provider;
+}
+
+/** The window was closed, replaced by a newer one, or refused in Google's own screen. */
+const CANCELLED_CODES = [
+  'auth/popup-closed-by-user',
+  'auth/cancelled-popup-request',
+  'auth/user-cancelled',
+];
+
+async function popupResult(popup: Promise<unknown>): Promise<ProviderResult> {
+  try {
+    await popup;
+    return 'done';
+  } catch (error) {
+    if (CANCELLED_CODES.includes(authErrorCode(error))) return 'cancelled';
+    throw error;
+  }
 }
 
 function currentUserOrThrow() {

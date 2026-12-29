@@ -10,7 +10,8 @@
     "keep": "Garder mon compte",
     "passwordPlaceholder": "Saisissez votre mot de passe pour confirmer",
     "failed": "Impossible de supprimer votre compte. Vérifiez votre connexion et réessayez.",
-    "wrongPassword": "Le mot de passe est incorrect."
+    "wrongPassword": "Le mot de passe est incorrect.",
+    "confirmWithGoogle": "Vous devrez choisir à nouveau votre compte Google pour confirmer."
   },
   "title": "Compte",
   "profileTitle": "Profil",

@@ -10,7 +10,8 @@
     "keep": "Keep my account",
     "passwordPlaceholder": "Enter your password to confirm",
     "failed": "Could not delete your account. Check your connection and try again.",
-    "wrongPassword": "Password is incorrect."
+    "wrongPassword": "Password is incorrect.",
+    "confirmWithGoogle": "You'll choose your Google account again to confirm."
   },
   "title": "Account",
   "profileTitle": "Profile",

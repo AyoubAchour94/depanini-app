@@ -76,10 +76,12 @@ export function AuthLayout({ title, subtitle, error, bare, action, children }: A
   );
 }
 
-function Notice({ tone, text }: { tone: 'danger' | 'warning'; text: string }) {
+/** A tinted message box, announced by screen readers. */
+export function Notice({ tone, text }: { tone: 'danger' | 'warning'; text: string }) {
   const t = useTheme();
   return (
     <View
+      accessible
       style={{
         backgroundColor: tone === 'danger' ? t.color.dangerTint : t.color.warningTint,
         borderRadius: t.radius.md,
