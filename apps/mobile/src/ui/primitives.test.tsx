@@ -142,6 +142,29 @@ describe('ChoiceField', () => {
     await fireEvent.press(screen.getByRole('radio', { name: 'Van' }));
     expect(onChange).toHaveBeenCalledWith('van');
   });
+
+  it('with reflow, gives each option its share as a minimum and sizes it by its label', async () => {
+    await render(
+      <ChoiceField
+        reflow
+        label="Theme"
+        options={[
+          { value: 'system', label: 'System' },
+          { value: 'light', label: 'Light' },
+          { value: 'dark', label: 'Dark' },
+        ]}
+        value="light"
+        onChange={jest.fn()}
+      />,
+    );
+    await fireEvent(screen.getByLabelText('Theme'), 'layout', {
+      nativeEvent: { layout: { width: 296 } },
+    });
+    const style = flat(screen.getByRole('radio', { name: 'Dark' }).props.style);
+    expect(style).toMatchObject({ minWidth: 93, flexGrow: 1, flexBasis: 'auto' });
+    // On Android and iOS `flex: 1` would give a zero basis and break words instead of wrapping.
+    expect(style.flex).toBeUndefined();
+  });
 });
 
 describe('FareStepper', () => {
