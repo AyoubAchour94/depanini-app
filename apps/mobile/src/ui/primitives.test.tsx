@@ -192,8 +192,8 @@ describe('ChoiceField', () => {
       normalizer: (text) => text,
     });
     await fireEvent(copy, 'layout', { nativeEvent: { layout: { width: 60.4 } } });
-    // 8 on each side, and the borders.
-    expect(flat(screen.getByRole('radio', { name: 'Out of fuel' }).props.style).minWidth).toBe(80);
+    // 6 on each side, and the borders.
+    expect(flat(screen.getByRole('radio', { name: 'Out of fuel' }).props.style).minWidth).toBe(76);
   });
 });
 

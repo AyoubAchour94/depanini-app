@@ -111,7 +111,7 @@ export function ChoiceField<T extends string>({
 const GAP = 8;
 const BORDER = 1.5;
 /** The least space between an option's longest word and its border. */
-const WORD_ROOM = 8;
+const WORD_ROOM = 6;
 
 const styles = StyleSheet.create({
   field: { gap: 6 },

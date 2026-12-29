@@ -41,7 +41,7 @@ export function RoundButton({
       style={({ pressed }) => ({
         minWidth: size,
         height: size,
-        paddingHorizontal: 4,
+        paddingHorizontal: 1,
         borderRadius: size / 2,
         backgroundColor: fill,
         alignItems: 'center',
