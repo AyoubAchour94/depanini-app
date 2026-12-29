@@ -5,6 +5,7 @@ import {
   EmailAuthProvider,
   getAuth,
   GoogleAuthProvider,
+  OAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
@@ -17,7 +18,12 @@ import {
 import { env } from '@/config/env';
 import { getFirebaseStatus } from '@/firebase/firebase';
 
-import { type AuthUser, type ProviderResult, toAuthUser } from './auth-user';
+import {
+  type AppleConfirmation,
+  type AuthUser,
+  type ProviderResult,
+  toAuthUser,
+} from './auth-user';
 import { authErrorCode } from './errors';
 
 // Web counterpart of firebase-auth.ts: the same functions over the Firebase JS SDK.
@@ -55,6 +61,11 @@ export function signInWithGoogle(): Promise<ProviderResult> {
   return popupResult(signInWithPopup(auth(), googleProvider()));
 }
 
+/** Signs in with an Apple Account, creating the Firebase user the first time. Auth emulator only. */
+export function signInWithApple(): Promise<ProviderResult> {
+  return popupResult(signInWithPopup(auth(), appleProvider()));
+}
+
 export async function sendPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(auth(), email);
 }
@@ -81,6 +92,16 @@ export async function reauthenticateWithGoogle(): Promise<ProviderResult> {
   return popupResult(reauthenticateWithPopup(currentUserOrThrow(), googleProvider()));
 }
 
+/** {@link reauthenticate} for an account without a password: they confirm with Apple again. */
+export async function reauthenticateWithApple(): Promise<AppleConfirmation> {
+  return {
+    result: await popupResult(reauthenticateWithPopup(currentUserOrThrow(), appleProvider())),
+  };
+}
+
+/** Nothing to end on web: Apple is only offered with the Auth emulator, which never contacts Apple. */
+export async function revokeAppleAccess(_authorizationCode?: string): Promise<void> {}
+
 /** Deletes the signed-in Firebase user; the auth listener then reports a sign-out. */
 export async function deleteCurrentUser(): Promise<void> {
   await deleteUser(currentUserOrThrow());
@@ -93,7 +114,14 @@ function googleProvider() {
   return provider;
 }
 
-/** The window was closed, replaced by a newer one, or refused in Google's own screen. */
+function appleProvider() {
+  const provider = new OAuthProvider('apple.com');
+  provider.addScope('email');
+  provider.addScope('name');
+  return provider;
+}
+
+/** The window was closed, replaced by a newer one, or refused in the provider's own screen. */
 const CANCELLED_CODES = [
   'auth/popup-closed-by-user',
   'auth/cancelled-popup-request',
