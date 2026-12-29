@@ -10,6 +10,18 @@ export interface PushRouteContext {
   hasJob: boolean;
 }
 
+/**
+ * Whether a push names somebody other than `accountId`: the Depanini id of the signed-in
+ * account, null when nobody is signed in, undefined while that is still loading (then the
+ * answer is not known yet, so false). One without a recipient, from an older API, never does.
+ */
+export function isForAnotherAccount(
+  { recipientId }: PushData,
+  accountId: string | null | undefined,
+): boolean {
+  return recipientId !== undefined && accountId !== undefined && recipientId !== accountId;
+}
+
 /** `?notice=` on the driver home after a customer cancelled a request the driver had offered on. */
 export const REQUEST_CANCELLED_NOTICE = 'request-cancelled';
 
