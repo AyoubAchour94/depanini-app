@@ -41,6 +41,20 @@ const googleServiceInfoPlist = firebaseFile(
 // app still builds and runs; `initFirebase()` reports "not configured".
 const firebaseConfigured = Boolean(googleServicesJson && googleServiceInfoPlist);
 
+/**
+ * The URL scheme Google returns to on iOS (the reversed client ID), from the variant's
+ * `GoogleService-Info.plist`. Undefined without the file, or when it predates enabling Google
+ * sign-in in Firebase and so has no client ID.
+ */
+function googleUrlScheme(): string | undefined {
+  if (!googleServiceInfoPlist) return undefined;
+  const plist = fs.readFileSync(path.resolve(__dirname, googleServiceInfoPlist), 'utf8');
+  return /<key>REVERSED_CLIENT_ID<\/key>\s*<string>\s*(com\.googleusercontent\.apps\.[^<\s]+)/.exec(
+    plist,
+  )?.[1];
+}
+const iosUrlScheme = googleUrlScheme();
+
 const locationUsage =
   'Depanini needs your location to find nearby tow trucks and show your position to drivers on the way.';
 
@@ -139,6 +153,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           '@react-native-firebase/messaging',
         ]
       : []),
+    // Google sign-in. Its iOS SDK must come from the same package manager as Firebase's (see
+    // below), or the libraries they share are linked twice.
+    [
+      '@react-native-google-signin/google-signin',
+      { iosDependencyManager: 'spm', ...(iosUrlScheme ? { iosUrlScheme } : {}) },
+    ],
     // React Native Firebase uses Swift Package Manager on iOS, which needs dynamic frameworks.
     ['expo-build-properties', { ios: { useFrameworks: 'dynamic' } }],
   ],
