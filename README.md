@@ -258,6 +258,11 @@ trip steps, cash drop-off, payment confirmation, receipts, earnings, history),
 then delete their accounts through the UI. It records a trace on failure, and
 screenshots of both receipts in `test-results/`.
 
+It also checks, in both apps, that the delete-account link on the Account
+screen is on screen and tappable in every language and theme, on a small
+phone and with larger text (`e2e/web/account-delete-link.spec.ts`; it deletes
+its own throwaway users through the API).
+
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
 for each variant. `pnpm share both` provides that on the default ports
 (customer 8081, driver 8082); or start your own, with the web apps pointed at

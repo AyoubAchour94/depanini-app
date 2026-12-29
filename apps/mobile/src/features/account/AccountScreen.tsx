@@ -1,5 +1,7 @@
 import { router } from 'expo-router';
+import { useContext } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { useMe } from '@/api/me';
 import { useSignOut } from '@/auth/useSignOut';
@@ -18,11 +20,15 @@ import { variant } from '@/variant/variant';
 
 import { formatPhone } from './phone';
 
-/** The signed-in account, this app's profile, the appearance and language settings, and sign-out. */
+/**
+ * The signed-in account, this app's profile, and the appearance and language
+ * settings. Sign-out and account deletion are pinned under the scrolling content.
+ */
 export function AccountScreen() {
   const { t: tr } = useTranslation();
   const requestStrings = useRequestStrings();
   const t = useTheme();
+  const insets = useContext(SafeAreaInsetsContext);
   const themeSetting = useThemeSetting();
   const languageSetting = useLanguageSetting();
   const me = useMe();
@@ -93,22 +99,13 @@ export function AccountScreen() {
           />
         )}
         <LegalSection />
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/delete-account')}
-          hitSlop={8}
-          style={{ paddingVertical: t.space[2] }}
-        >
-          <Text variant="bodyStrong" tone="danger" style={styles.center}>
-            {tr('account:deleteLink')}
-          </Text>
-        </Pressable>
       </ScrollView>
       <View
         style={{
           paddingHorizontal: t.space[4],
           paddingTop: t.space[2],
-          paddingBottom: t.space[4],
+          paddingBottom: Math.max(insets?.bottom ?? 0, t.space[2]),
+          gap: t.space[1],
         }}
       >
         <Button
@@ -118,6 +115,16 @@ export function AccountScreen() {
           onPress={() => signOut.mutate()}
           loading={signOut.isPending}
         />
+        {/* Stores require deletion to be easy to find, so it never scrolls out of sight. */}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/delete-account')}
+          style={{ paddingVertical: t.space[3] }}
+        >
+          <Text variant="bodyStrong" tone="danger" style={styles.center}>
+            {tr('account:deleteLink')}
+          </Text>
+        </Pressable>
       </View>
     </View>
   );
