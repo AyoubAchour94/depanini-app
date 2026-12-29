@@ -10,6 +10,7 @@ import { Button } from '@/ui/Button';
 import { TextField } from '@/ui/TextField';
 
 import { AuthLayout } from './AuthLayout';
+import { ProviderSignIn } from './ProviderSignIn';
 
 export function SignUpScreen() {
   const { t } = useTranslation();
@@ -69,6 +70,7 @@ export function SignUpScreen() {
         autoComplete="new-password"
         textContentType="newPassword"
       />
+      <ProviderSignIn disabled={submit.isPending} />
     </AuthLayout>
   );
 }

@@ -10,6 +10,7 @@ import { TextField } from '@/ui/TextField';
 import { variant } from '@/variant/variant';
 
 import { AuthLayout } from './AuthLayout';
+import { ProviderSignIn } from './ProviderSignIn';
 
 export function SignInScreen() {
   const { t } = useTranslation();
@@ -64,6 +65,7 @@ export function SignInScreen() {
         title={t('auth:forgotPassword')}
         onPress={() => router.push('/forgot-password')}
       />
+      <ProviderSignIn disabled={submit.isPending} showTerms />
     </AuthLayout>
   );
 }
