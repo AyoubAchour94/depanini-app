@@ -27,6 +27,9 @@ jest.mock('@/api/client', () => ({
   setDriverNotApprovedHandler: jest.fn(),
 }));
 
+// The Depanini ids of the two people, as `GET /me` answers them; `session` takes their Firebase uids.
+const amiraId = '3e8f1d6a-2b4c-4d5e-8f70-91a2b3c4d5e6';
+const bilelId = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
 const onboarded = { customerProfile: {}, driverProfile: null };
 const notOnboarded = { customerProfile: null, driverProfile: null };
 const requestId = '7b0c8f2e-5d1a-4c3b-9e6f-2a1b3c4d5e6f';
@@ -36,23 +39,26 @@ let navigate: jest.SpyInstance;
 let view: Awaited<ReturnType<typeof renderRouter>>;
 let taps = 0;
 
-/** A tapped notification; every one has its own identifier, as on a phone. */
-function response() {
+/**
+ * A tapped notification; every one has its own identifier, as on a phone. Without a
+ * `recipientId` it is one from an API older than the field.
+ */
+function response(recipientId?: string) {
   return {
     notification: {
       request: {
         identifier: `tap-${++taps}`,
-        content: { data: { kind: 'offer_received', requestId } },
+        content: { data: { kind: 'offer_received', requestId, recipientId } },
       },
     },
   } as unknown as Notifications.NotificationResponse;
 }
 
-async function tap() {
+async function tap(recipientId?: string) {
   const [listener] = jest
     .mocked(Notifications.addNotificationResponseReceivedListener)
     .mock.calls.at(-1)!;
-  await act(async () => listener(response()));
+  await act(async () => listener(response(recipientId)));
 }
 
 /** Firebase reports the session: a user, or nobody. */
@@ -105,8 +111,8 @@ beforeEach(() => {
   jest.mocked(Notifications.getLastNotificationResponse).mockReturnValue(null);
   mockSessionUid = null;
   mockAccounts.clear();
-  mockAccounts.set('amira', onboarded);
-  mockAccounts.set('bilel', onboarded);
+  mockAccounts.set('amira', { id: amiraId, ...onboarded });
+  mockAccounts.set('bilel', { id: bilelId, ...onboarded });
 });
 
 afterEach(() => jest.useRealTimers());
@@ -152,14 +158,14 @@ it('opens a tap that opened the app once the saved session is restored', async (
 });
 
 it('keeps a tap made during onboarding for that same person', async () => {
-  mockAccounts.set('amira', notOnboarded);
+  mockAccounts.set('amira', { id: amiraId, ...notOnboarded });
   await launch();
   await session('amira');
   await tap();
   expect(view.getPathname()).toBe('/onboarding');
 
   // The profile is saved, and the account is read again.
-  mockAccounts.set('amira', onboarded);
+  mockAccounts.set('amira', { id: amiraId, ...onboarded });
   await act(async () => queryClient.invalidateQueries());
   await act(async () => jest.advanceTimersByTime(0));
 
@@ -167,7 +173,7 @@ it('keeps a tap made during onboarding for that same person', async () => {
 });
 
 it('drops a tap waiting for one person when another signs in', async () => {
-  mockAccounts.set('amira', notOnboarded);
+  mockAccounts.set('amira', { id: amiraId, ...notOnboarded });
   await launch();
   await session('amira');
   await tap();
@@ -179,7 +185,7 @@ it('drops a tap waiting for one person when another signs in', async () => {
 });
 
 it('drops a waiting tap when the user changes without a signed-out state in between', async () => {
-  mockAccounts.set('amira', notOnboarded);
+  mockAccounts.set('amira', { id: amiraId, ...notOnboarded });
   await launch();
   await session('amira');
   await tap();
@@ -190,7 +196,7 @@ it('drops a waiting tap when the user changes without a signed-out state in betw
 });
 
 it('drops a tap restored with one session when another person signs in', async () => {
-  mockAccounts.set('amira', notOnboarded);
+  mockAccounts.set('amira', { id: amiraId, ...notOnboarded });
   jest.mocked(Notifications.getLastNotificationResponse).mockReturnValue(response());
   await launch();
   await session('amira');
@@ -198,4 +204,93 @@ it('drops a tap restored with one session when another person signs in', async (
   await session('bilel');
 
   expectNotOpened();
+});
+
+describe('a notification that says who it is for', () => {
+  /** Whatever was ignored must not come back for the person it was for. */
+  async function expectNotKeptForAmira() {
+    await session(null);
+    await session('amira');
+    expectNotOpened();
+  }
+
+  it('opens for that person while the app is running', async () => {
+    await launch();
+    await session('amira');
+
+    await tap(amiraId);
+
+    expect(view.getPathname()).toBe('/request/active');
+  });
+
+  it('opens for that person from a cold start', async () => {
+    jest.mocked(Notifications.getLastNotificationResponse).mockReturnValue(response(amiraId));
+    await launch();
+
+    await session('amira');
+
+    expect(view.getPathname()).toBe('/request/active');
+  });
+
+  it('is ignored when another account is signed in, and not kept', async () => {
+    await launch();
+    await session('bilel');
+
+    await tap(amiraId);
+
+    expectNotOpened();
+    await expectNotKeptForAmira();
+  });
+
+  it('is ignored when it opened the app on another account, and not kept', async () => {
+    jest.mocked(Notifications.getLastNotificationResponse).mockReturnValue(response(amiraId));
+    await launch();
+
+    await session('bilel');
+
+    expectNotOpened();
+    await expectNotKeptForAmira();
+  });
+
+  it('is ignored when the account turns out to be another one after the tap', async () => {
+    let answer!: (account: unknown) => void;
+    mockAccounts.set('bilel', new Promise((resolve) => (answer = resolve)));
+    await launch();
+    await session('bilel');
+    expect(view.getPathname()).toBe('/loading-account');
+    await tap(amiraId);
+
+    await act(async () => answer({ id: bilelId, ...onboarded }));
+    await act(async () => jest.advanceTimersByTime(0));
+
+    expectNotOpened();
+    await expectNotKeptForAmira();
+  });
+
+  it('is ignored during the onboarding of another account, not opened after it', async () => {
+    mockAccounts.set('bilel', { id: bilelId, ...notOnboarded });
+    await launch();
+    await session('bilel');
+    await tap(amiraId);
+
+    mockAccounts.set('bilel', { id: bilelId, ...onboarded });
+    await act(async () => queryClient.invalidateQueries());
+    await act(async () => jest.advanceTimersByTime(0));
+
+    expectNotOpened();
+  });
+
+  it('does not take the place of a waiting tap for the person signed in', async () => {
+    mockAccounts.set('bilel', { id: bilelId, ...notOnboarded });
+    await launch();
+    await session('bilel');
+    await tap(bilelId);
+    await tap(amiraId);
+
+    mockAccounts.set('bilel', { id: bilelId, ...onboarded });
+    await act(async () => queryClient.invalidateQueries());
+    await act(async () => jest.advanceTimersByTime(0));
+
+    expect(view.getPathname()).toBe('/request/active');
+  });
 });

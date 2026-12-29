@@ -9,7 +9,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { createTestQueryClient } from '@/test/queryClient';
 import { variant } from '@/variant/variant';
 
-import { registerForPush, setPushUser, subscribePushTaps, watchPushToken } from '.';
+import { registerForPush, setPushAccount, setPushUser, subscribePushTaps, watchPushToken } from '.';
 import { PushProvider } from './PushProvider';
 
 jest.mock('expo-router', () => ({
@@ -19,6 +19,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('.', () => ({
   registerForPush: jest.fn(async () => {}),
+  setPushAccount: jest.fn(),
   setPushUser: jest.fn(),
   subscribePushTaps: jest.fn(() => jest.fn()),
   watchPushToken: jest.fn(() => jest.fn()),
@@ -38,7 +39,8 @@ const navigate = jest.mocked(router.navigate);
 const mutableVariant = variant as { isDriverApp: boolean };
 
 const signedIn = { status: 'signed-in', user: { uid: 'u1', email: null } } as const;
-const profiled = { data: { customerProfile: {}, driverProfile: {} } } as never;
+const accountId = '3e8f1d6a-2b4c-4d5e-8f70-91a2b3c4d5e6';
+const profiled = { data: { id: accountId, customerProfile: {}, driverProfile: {} } } as never;
 const noAccount = { data: undefined } as never;
 
 /** Mounts the provider; `tap` is what the app sees when a notification is tapped. */
@@ -72,6 +74,21 @@ describe('registration', () => {
     expect(setPushUser).toHaveBeenCalledWith('u1');
     expect(watchPushToken).toHaveBeenCalled();
     expect(registerForPush).toHaveBeenCalledWith({ prompt: false });
+  });
+
+  it('tells the push module which account is here: unknown until it loads, null when nobody', async () => {
+    mockedMe.mockReturnValue(noAccount);
+    const { rerender } = await mount();
+    expect(setPushAccount).toHaveBeenLastCalledWith(undefined);
+
+    mockedMe.mockReturnValue(profiled);
+    await rerender();
+    expect(setPushAccount).toHaveBeenLastCalledWith(accountId);
+
+    mockedAuth.mockReturnValue({ status: 'signed-out' });
+    mockedMe.mockReturnValue(noAccount);
+    await rerender();
+    expect(setPushAccount).toHaveBeenLastCalledWith(null);
   });
 
   it('does not register before the account exists on the API', async () => {

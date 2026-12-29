@@ -8,6 +8,7 @@ import { deleteDevice, putDevice } from '@/api/devices';
 import {
   configurePush,
   registerForPush,
+  setPushAccount,
   setPushUser,
   subscribePushTaps,
   unregisterPush,
@@ -259,17 +260,51 @@ describe('unregisterPush', () => {
 });
 
 describe('configurePush', () => {
-  it('shows pushes in the list only while the app is open', async () => {
+  const requestId = '7b0c8f2e-5d1a-4c3b-9e6f-2a1b3c4d5e6f';
+  const accountId = '3e8f1d6a-2b4c-4d5e-8f70-91a2b3c4d5e6';
+  const otherId = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
+  const listed = {
+    shouldShowBanner: false,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  };
+  const hidden = { ...listed, shouldShowList: false };
+
+  /** What the phone does with a push that arrives while the app is open. */
+  function arrive(data: unknown) {
     configurePush();
-    const [{ handleNotification }] = notifications.setNotificationHandler.mock.calls[0]!.filter(
-      Boolean,
-    ) as [Notifications.NotificationHandler];
-    await expect(handleNotification({} as Notifications.Notification)).resolves.toEqual({
-      shouldShowBanner: false,
-      shouldShowList: true,
-      shouldPlaySound: false,
-      shouldSetBadge: false,
-    });
+    const [handler] = notifications.setNotificationHandler.mock.calls.at(-1)!;
+    return handler!.handleNotification({
+      request: { identifier: 'n', content: { data } },
+    } as Notifications.Notification);
+  }
+
+  afterEach(() => setPushAccount(undefined));
+
+  it('shows pushes in the list only while the app is open', async () => {
+    setPushAccount(accountId);
+    await expect(
+      arrive({ kind: 'trip_stage', requestId, recipientId: accountId }),
+    ).resolves.toEqual(listed);
+  });
+
+  it('does not list a push for another account, or for anyone while signed out', async () => {
+    const data = { kind: 'trip_stage', requestId, recipientId: otherId };
+    setPushAccount(accountId);
+    await expect(arrive(data)).resolves.toEqual(hidden);
+    setPushAccount(null);
+    await expect(arrive(data)).resolves.toEqual(hidden);
+  });
+
+  it('lists a push when it cannot tell who it is for, or who is here yet', async () => {
+    setPushAccount(accountId);
+    await expect(arrive({ kind: 'trip_stage', requestId })).resolves.toEqual(listed);
+    await expect(arrive(undefined)).resolves.toEqual(listed);
+    setPushAccount(undefined);
+    await expect(arrive({ kind: 'trip_stage', requestId, recipientId: otherId })).resolves.toEqual(
+      listed,
+    );
   });
 
   it('creates the default channel on Android only', () => {
