@@ -94,7 +94,7 @@ describe('Button', () => {
     expect(bg('D')).toBe(color.danger);
   });
 
-  it('is 56px by default, 44px small and 64px big', async () => {
+  it('is at least 56px by default, 44px small and 64px big, and can grow', async () => {
     await render(
       <>
         <Button title="M" onPress={jest.fn()} />
@@ -102,8 +102,10 @@ describe('Button', () => {
         <Button title="B" size="big" onPress={jest.fn()} />
       </>,
     );
-    const height = (name: string) => flat(screen.getByRole('button', { name }).props.style).height;
-    expect([height('M'), height('S'), height('B')]).toEqual([56, 44, 64]);
+    const style = (name: string) => flat(screen.getByRole('button', { name }).props.style);
+    expect(['M', 'S', 'B'].map((name) => style(name).minHeight)).toEqual([56, 44, 64]);
+    // A fixed height would clip a title that takes two lines.
+    expect(style('M').height).toBeUndefined();
   });
 
   it('follows the dark scheme', async () => {
