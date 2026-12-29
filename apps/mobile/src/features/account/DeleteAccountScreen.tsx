@@ -6,7 +6,7 @@ import { ApiError } from '@/api/client';
 import { apiErrorText } from '@/api/errorText';
 import { deleteAccount } from '@/api/me';
 import { useAuth } from '@/auth/AuthProvider';
-import type { ProviderName } from '@/auth/auth-user';
+import type { AppleConfirmation, Confirmation } from '@/auth/auth-user';
 import { authErrorCode, authErrorMessage, providerErrorMessage } from '@/auth/errors';
 import {
   deleteCurrentUser,
@@ -14,44 +14,65 @@ import {
   reauthenticateWithApple,
   reauthenticateWithGoogle,
   revokeAppleAccess,
+  signOut,
 } from '@/auth/firebase-auth';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { translate, useTranslation } from '@/i18n';
+import { reportError } from '@/observability/sentry';
 import { Button } from '@/ui/Button';
 import { Text } from '@/ui/Text';
 import { TextField } from '@/ui/TextField';
 
+/** The error of one confirmation, kept with its name so the message can fit it. */
+class ConfirmationError extends Error {
+  constructor(
+    readonly confirmation: Confirmation,
+    readonly reason: unknown,
+  ) {
+    super(`Could not confirm with ${confirmation}`);
+  }
+}
+
 /**
  * Confirms and deletes the account in both apps (App Store 5.1.1(v), Google
- * Play). Asking for the password first, or for the Apple or Google account when
- * there is no password, means Firebase will accept the user deletion that follows: it
- * refuses one after an old sign-in (`auth/requires-recent-login`), which would
- * otherwise leave a sign-in without an account. Once the Firebase user is gone,
- * the auth listener reports a sign-out and the router returns to sign-in.
+ * Play). Asking for the password, Apple or Google first (`AuthUser.confirmWith`)
+ * means Firebase will accept the user deletion that follows: it refuses one after an
+ * old sign-in (`auth/requires-recent-login`), which would otherwise leave a sign-in
+ * without an account. Nothing is deleted until every confirmation has succeeded. Once
+ * the Firebase user is gone, the auth listener reports a sign-out and the router
+ * returns to sign-in.
  */
 export function DeleteAccountScreen() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const auth = useAuth();
-  const provider = auth.status === 'signed-in' ? auth.user.confirmWith : undefined;
+  const user = auth.status === 'signed-in' ? auth.user : undefined;
+  const confirmWith = user?.confirmWith ?? ['password'];
+  const needsPassword = confirmWith.includes('password');
   const [password, setPassword] = useState('');
   const remove = useMutation({
     mutationFn: async () => {
       let appleCode: string | undefined;
-      if (provider === 'apple') {
-        const confirmation = await reauthenticateWithApple();
-        if (confirmation.result === 'cancelled') return 'cancelled';
-        appleCode = confirmation.authorizationCode;
-      } else if (provider === 'google') {
-        if ((await reauthenticateWithGoogle()) === 'cancelled') return 'cancelled';
-      } else {
-        await reauthenticate(password);
+      for (const confirmation of confirmWith) {
+        const result = await confirm(confirmation, password);
+        if (result.result === 'cancelled') return 'cancelled';
+        appleCode ??= result.authorizationCode;
       }
       // The API can't delete Firebase users, so the app does it after.
       await deleteAccount();
       // Only now that it can't be undone, and while there is still a session to do it with.
-      if (provider === 'apple') await revokeAppleAccess(appleCode);
-      await deleteCurrentUser();
+      if (confirmWith.includes('apple')) await revokeAppleAccess(appleCode);
+      try {
+        await deleteCurrentUser();
+      } catch (error) {
+        // Without a way to confirm, trying again can't help. The account is gone, so end the
+        // session and let the team know about the sign-in that is left.
+        if (confirmWith.length > 0 || authErrorCode(error) !== 'auth/requires-recent-login') {
+          throw error;
+        }
+        reportError(error);
+        await signOut();
+      }
       return 'deleted';
     },
     // Drop the deleted account's cached API data.
@@ -64,7 +85,7 @@ export function DeleteAccountScreen() {
     <AuthLayout
       title={t('account:delete.title')}
       subtitle={t('account:delete.subtitle')}
-      error={remove.isError ? deleteErrorMessage(remove.error, provider) : undefined}
+      error={remove.isError ? deleteErrorMessage(remove.error) : undefined}
       action={
         <>
           <Button
@@ -73,19 +94,13 @@ export function DeleteAccountScreen() {
             title={t('account:delete.confirm')}
             onPress={() => remove.mutate()}
             loading={remove.isPending}
-            disabled={!provider && !password}
+            disabled={needsPassword && !password}
           />
           <Button kind="link" title={t('account:delete.keep')} onPress={() => router.back()} />
         </>
       }
     >
-      {provider ? (
-        <Text>
-          {provider === 'apple'
-            ? t('account:delete.confirmWithApple')
-            : t('account:delete.confirmWithGoogle')}
-        </Text>
-      ) : (
+      {needsPassword ? (
         <TextField
           label={t('auth:password')}
           value={password}
@@ -95,19 +110,41 @@ export function DeleteAccountScreen() {
           textContentType="password"
           placeholder={t('account:delete.passwordPlaceholder')}
         />
-      )}
+      ) : null}
+      {confirmWith.includes('apple') ? (
+        <Text>
+          {needsPassword
+            ? t('account:delete.confirmWithAppleToo')
+            : t('account:delete.confirmWithApple')}
+        </Text>
+      ) : null}
+      {confirmWith.includes('google') ? <Text>{t('account:delete.confirmWithGoogle')}</Text> : null}
+      {user?.appleAccessStays ? <Text>{t('account:delete.appleAccessStays')}</Text> : null}
     </AuthLayout>
   );
 }
 
-function deleteErrorMessage(error: Error, provider: ProviderName | undefined): string {
+async function confirm(confirmation: Confirmation, password: string): Promise<AppleConfirmation> {
+  try {
+    if (confirmation === 'apple') return await reauthenticateWithApple();
+    if (confirmation === 'google') return { result: await reauthenticateWithGoogle() };
+    await reauthenticate(password);
+    return { result: 'done' };
+  } catch (error) {
+    throw new ConfirmationError(confirmation, error);
+  }
+}
+
+function deleteErrorMessage(error: Error): string {
   if (error instanceof ApiError) {
     return apiErrorText(error, translate('account:delete.failed'));
   }
-  if (provider) return providerErrorMessage(provider, error);
+  if (!(error instanceof ConfirmationError)) return authErrorMessage(error);
+  const { confirmation, reason } = error;
+  if (confirmation !== 'password') return providerErrorMessage(confirmation, reason);
   // Only the password is asked for here, so don't mention the email.
-  const code = authErrorCode(error);
+  const code = authErrorCode(reason);
   return code === 'auth/invalid-credential' || code === 'auth/wrong-password'
     ? translate('account:delete.wrongPassword')
-    : authErrorMessage(error);
+    : authErrorMessage(reason);
 }

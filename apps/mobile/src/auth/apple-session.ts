@@ -13,6 +13,8 @@ import { authErrorCode } from './errors';
 
 /** What Firebase needs to sign in or confirm someone with Apple. */
 export interface AppleSignIn {
+  /** Apple's ID of the account, the same one Firebase stores with a linked user. */
+  user: string;
   idToken: string;
   /** The nonce Apple hashed into the token; Firebase hashes this one and compares them. */
   rawNonce?: string;
@@ -27,6 +29,7 @@ export interface AppleSignIn {
  * without the Apple setup sign in; a real Firebase project refuses it.
  */
 const EMULATOR_SIGN_IN: AppleSignIn = {
+  user: 'emulator-apple-user',
   idToken: JSON.stringify({
     sub: 'emulator-apple-user',
     email: 'apple-user@privaterelay.appleid.com',
@@ -59,6 +62,7 @@ export async function requestAppleSignIn(): Promise<AppleSignIn | undefined> {
     if (fullName && Object.values(fullName).some(Boolean)) unsavedName = { user, fullName };
     if (!identityToken) throw new Error('Apple returned no ID token');
     return {
+      user,
       idToken: identityToken,
       rawNonce,
       fullName: unsavedName?.user === user ? unsavedName.fullName : undefined,

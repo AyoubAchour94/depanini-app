@@ -180,11 +180,12 @@ on Android. Do these steps **before** setting the variable:
 - **Name**: Apple gives it only at the first sign-in, and only if the person agrees. Firebase keeps
   it as the display name and onboarding starts with it; without one, the person types it. To get it
   again in a test, remove the app under Settings, your name, Sign in with Apple.
-- **Deleting an account** without a password asks for Apple again, then revokes the app's access at
-  Apple (guideline 5.1.1(v)). If revoking fails, the account is still deleted, because the person
-  asked for that and can't fix the cause; the failure goes to Sentry, when it is on. An account
-  that also has a password confirms with the password, so there is no fresh Apple code to revoke
-  with.
+- **Deleting an account** linked to Apple asks for Apple again, after the password when there is one,
+  then revokes the app's access at Apple (guideline 5.1.1(v)). If Apple gives no code or revoking
+  fails, the account is still deleted, because the person asked for that and can't fix the cause;
+  the failure goes to Sentry, when it is on. Where Apple isn't available (Android, or the switch is
+  off), the password or Google confirms, and the screen tells how to remove the app in the person's
+  Apple settings.
 
 ---
 
@@ -218,6 +219,9 @@ Then point both sides at it (both lines are in the `.env.example` files):
   and `EXPO_PUBLIC_WEB_AUTH_EMULATOR_URL` (`http://localhost:9099`) in `apps/mobile/.env`.
 
 Remove those lines to use the real `depanini-dev` project.
+
+Only development bundles (`expo start`, `pnpm share`, development builds) use the emulator. A
+release build ignores the mobile variables, so setting one by mistake in EAS does nothing.
 
 ### End-to-end flow check
 
@@ -333,7 +337,9 @@ makes it write a screenshot of each screen.
 window: a new and a returning user, a password account with the same email, a
 closed, blocked or offline window, and the button in every language and theme.
 `e2e/web/apple-sign-in.spec.ts` does the same for Apple, with a "Hide My Email" address, and
-checks that closing the window or using another Apple Account deletes nothing.
+checks that closing the window or using another Apple Account deletes nothing, also for an account
+that has a password too, and deletes one where Apple isn't available. Both specs check that a
+refused account leaves no Firebase user behind.
 
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
 for each variant. `pnpm share both` provides that on the default ports
