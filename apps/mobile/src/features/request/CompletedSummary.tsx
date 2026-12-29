@@ -46,7 +46,7 @@ export function CompletedSummary({
             <Divider />
             <View style={styles.driver}>
               <Avatar name={driverName} size={40} />
-              <View>
+              <View style={styles.name}>
                 <Text variant="caption" tone="muted">
                   {t.driverLabel}
                 </Text>
@@ -66,4 +66,5 @@ export function CompletedSummary({
 const styles = StyleSheet.create({
   head: { gap: 2 },
   driver: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  name: { flex: 1 },
 });

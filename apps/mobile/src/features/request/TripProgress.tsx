@@ -1,4 +1,5 @@
 import type { TowRequest, TripStage } from '@depanini/shared';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { MapMarker } from '@/features/map/map-props';
@@ -9,6 +10,7 @@ import { Card } from '@/ui/Card';
 import { Num } from '@/ui/Num';
 import { StageBar } from '@/ui/StageBar';
 import { Text } from '@/ui/Text';
+import { WidestWord } from '@/ui/WidestWord';
 
 import { useRequestStrings } from './strings';
 
@@ -47,10 +49,12 @@ export function TripStatus({ request }: { request: TowRequest }) {
   const stage: TripStage = request.tripStage ?? 'accepted';
   const { etaMin } = request;
   const showEta = Boolean(etaMin) && stage !== 'arrived';
+  // The widest word of the headline: with large text the minutes move under it.
+  const [word, setWord] = useState(0);
   return (
     <View style={styles.status}>
       <View style={styles.head}>
-        <View style={styles.headText}>
+        <View style={[styles.headText, { minWidth: word }]}>
           <Text variant="title">{t.stageHeadline[stage]}</Text>
           {showEta ? (
             <Text accessibilityLiveRegion="polite" tone="muted">
@@ -58,8 +62,13 @@ export function TripStatus({ request }: { request: TowRequest }) {
             </Text>
           ) : null}
         </View>
-        {showEta ? <Num size="figure" value={etaMin!} unit={minutesUnit(tr)} /> : null}
+        {showEta ? (
+          <View style={styles.eta}>
+            <Num size="figure" value={etaMin!} unit={minutesUnit(tr)} />
+          </View>
+        ) : null}
       </View>
+      <WidestWord words={t.stageHeadline[stage].split(/\s+/)} variant="title" onWidth={setWord} />
       <StageBar
         stages={[t.timeline.accepted, t.timeline.enRoute, t.timeline.arrived, t.timeline.towing]}
         current={STAGE_ORDER.indexOf(stage)}
@@ -106,7 +115,8 @@ export function Timeline({
 
 const styles = StyleSheet.create({
   status: { gap: 16 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+  eta: { marginStart: 'auto' },
   headText: { flex: 1, gap: 2 },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
   time: { fontVariant: ['tabular-nums'] },

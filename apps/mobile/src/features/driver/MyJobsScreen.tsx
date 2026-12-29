@@ -123,5 +123,11 @@ const styles = StyleSheet.create({
   list: { padding: 16, gap: 12, flexGrow: 1 },
   message: { textAlign: 'center' },
   row: { padding: 16, gap: 8 },
-  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  between: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    columnGap: 8,
+  },
 });
