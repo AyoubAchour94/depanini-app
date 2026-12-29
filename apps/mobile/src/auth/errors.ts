@@ -15,6 +15,11 @@ const messageKeys: Record<string, string> = {
   'auth/user-disabled': 'userDisabled',
   'auth/operation-not-allowed': 'operationNotAllowed',
   'auth/requires-recent-login': 'requiresRecentLogin',
+  'auth/account-exists-with-different-credential': 'accountExists',
+  'auth/popup-blocked': 'popupBlocked',
+  // Ours, not Firebase's (google-session.ts).
+  'auth/play-services-unavailable': 'playServices',
+  'auth/user-mismatch': 'userMismatch',
 };
 
 /** The Firebase Auth error code (`auth/...`) of a thrown error, if it has one. */
@@ -25,4 +30,11 @@ export function authErrorCode(error: unknown): string {
 /** A message to show the user for an error thrown by Firebase Auth. */
 export function authErrorMessage(error: unknown): string {
   return translate(`auth:errors.${messageKeys[authErrorCode(error)] ?? 'generic'}`);
+}
+
+/** {@link authErrorMessage} for Google sign-in, where no email or password was typed. */
+export function googleErrorMessage(error: unknown): string {
+  return authErrorCode(error) === 'auth/invalid-credential'
+    ? translate('auth:errors.generic')
+    : authErrorMessage(error);
 }

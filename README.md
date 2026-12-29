@@ -128,6 +128,30 @@ banner is shown. Same behavior as the Flutter version.
 In EAS builds the files come from EAS **file** environment variables instead
 (see CI.md).
 
+### Google sign-in
+
+"Continue with Google" shows on the sign-in and sign-up screens when
+`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is set, or when the Auth emulator is in use (which needs no
+Google setup). It is hidden on iOS until Sign in with Apple ships (#10, App Store guideline 4.8).
+To turn it on for a real Firebase project:
+
+1. Firebase console, Authentication, Sign-in method: enable **Google**. This creates the OAuth
+   clients.
+2. Project settings, each **Android** app: add the SHA-1 and SHA-256 fingerprints of every key
+   that signs it (`eas credentials`, the Play app signing key, and your debug keystore).
+   Without them Google fails with `DEVELOPER_ERROR` (code 10).
+3. Download the four native config files again (above) and update the EAS file variables. The iOS
+   files now contain `REVERSED_CLIENT_ID`, which `app.config.ts` registers as a URL scheme.
+4. Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` to the **Web client ID** shown in the Google provider's
+   settings (not the Android or iOS one), in `apps/mobile/.env` and in the EAS environments.
+5. Web only: add the site's domain under Authentication, Settings, Authorized domains.
+6. Make a new native build: the library has native code.
+
+Keep the default "Link accounts that use the same email". When someone with a password account
+continues with Google on the same address, they get **the same account**. If that email was never
+verified (the app doesn't ask for it), Firebase removes the password and ends the other sessions,
+because only Google proved who owns the address; "Forgot password?" is the way to set a new one.
+
 ---
 
 ## 4. Running
@@ -269,6 +293,10 @@ active request, the driver's job and "report a problem", in every language, on
 the small phone at normal and larger text (`e2e/web/large-text-screens.spec.ts`).
 It answers the API in the browser, so it needs only the two web apps and the
 Auth emulator, and `E2E_SHOTS_DIR` makes it write a screenshot of each screen.
+
+`e2e/web/google-sign-in.spec.ts` signs in through the emulator's own Google
+window: a new and a returning user, a password account with the same email, a
+closed, blocked or offline window, and the button in every language and theme.
 
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
 for each variant. `pnpm share both` provides that on the default ports
@@ -463,6 +491,9 @@ Already configured in `app.config.ts`:
 - **Firebase**: `@react-native-firebase/{app,auth,messaging}` plugins, and
   `expo-build-properties` with `useFrameworks: "dynamic"` on iOS (required by
   React Native Firebase's Swift Package Manager setup).
+- **Google sign-in**: the `@react-native-google-signin/google-signin` plugin, with the
+  variant's iOS URL scheme when its `GoogleService-Info.plist` has one (§3), and its iOS SDK
+  from Swift Package Manager like Firebase's.
 - **Push**: the `expo-notifications` plugin (Android icon, tint = the variant's brand
   colour, default channel `default`).
 

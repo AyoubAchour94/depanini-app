@@ -40,6 +40,11 @@ export const pushDataSchema = z
     /** Absent only for the verification kinds, which are not about a trip. */
     requestId: z.uuid().optional(),
     offerId: z.uuid().optional(),
+    /**
+     * The account the push is for: its Depanini id (`MeResponse.id`), so the app can ignore one
+     * for somebody else. Absent from an API older than this field.
+     */
+    recipientId: z.uuid().optional(),
   })
   .refine((data) => data.requestId !== undefined || data.kind.startsWith('verification_'), {
     path: ['requestId'],

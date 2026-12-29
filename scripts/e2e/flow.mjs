@@ -198,6 +198,7 @@ async function pushInbox(user) {
   for (const push of pushes) {
     const parsed = shared.pushDataSchema.safeParse(push.data);
     assert.ok(parsed.success, `push data does not match schema: ${parsed.error}`);
+    assert.equal(parsed.data.recipientId, user.id, 'push data names another recipient');
   }
   return pushes;
 }

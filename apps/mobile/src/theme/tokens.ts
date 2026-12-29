@@ -229,6 +229,12 @@ function colorsFor(scheme: Scheme, variant: AppVariant): Colors {
   return { ...shared, ...brand, map: map(brand.brandAccent) };
 }
 
+/** The Google button. Google's branding guidelines fix these; they are not ours to theme. */
+export const GOOGLE_BUTTON: Record<Scheme, { fill: string; stroke: string; text: string }> = {
+  light: { fill: '#FFFFFF', stroke: '#747775', text: '#1F1F1F' },
+  dark: { fill: '#131314', stroke: '#8E918F', text: '#E3E3E3' },
+};
+
 /** Spacing in px, keyed by multiples of 4: `space[4]` is 16. */
 export const space = {
   0: 0,

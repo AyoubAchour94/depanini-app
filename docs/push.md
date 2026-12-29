@@ -55,6 +55,12 @@ Rules:
   does not wait for the provider, and a failure is logged and never fails it. Tests can await
   `NotificationsService.flush()`; on shutdown the service flushes, waiting at most 5 s; the e2e flow
   polls the inbox instead.
+- **Every push names its recipient.** `NotificationsService.deliver`, the one place that sends, adds
+  `recipientId`: the recipient's Depanini account id (`users.id`, the `id` of `GET /me`), a random UUID.
+  The payload passes through Google and Apple, so it never carries a name, an email, a phone number or
+  the Firebase uid. The app ignores a tap, and does not list a push that arrives while it is open, when
+  the id is another account's. The field is optional both ways: without it (an older API) a tap opens
+  as before, and an app older than the field drops it when parsing.
 - Titles and bodies are short English strings in `push/messages.ts` (localized in Phase 9).
 
 ## Providers

@@ -21,6 +21,8 @@ const envSchema = z.object({
   environment: z.enum(['dev', 'staging', 'prod']).catch('dev'),
   /** Sentry project DSN; unset means error reporting is off (src/observability). */
   sentryDsn: z.string().min(1).optional().catch(undefined),
+  /** OAuth client ID of type "Web application"; unset hides Google sign-in (src/auth/google.ts). */
+  googleWebClientId: z.string().endsWith('.apps.googleusercontent.com').optional().catch(undefined),
   /** Firebase Auth emulator (e.g. `http://localhost:9099`); unset to use the real project. */
   authEmulatorUrl: z.url().optional().catch(undefined),
   /** Lets the driver app pretend to be at a chosen place in Tunisia; never on in store builds by default. */
@@ -40,6 +42,7 @@ export const env = envSchema.parse({
       : process.env.EXPO_PUBLIC_API_URL,
   environment: process.env.EXPO_PUBLIC_ENVIRONMENT,
   sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN || undefined,
+  googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
   // Same host split as the API URL.
   authEmulatorUrl:
     Platform.OS === 'web'

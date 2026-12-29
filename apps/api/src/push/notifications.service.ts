@@ -24,7 +24,8 @@ export const SHUTDOWN_FLUSH_MS = 5000;
 export interface Push {
   userId: string;
   appVariant: AppVariant;
-  data: PushData;
+  /** Without the recipient, which `deliver` fills in from `userId` for every push. */
+  data: Omit<PushData, 'recipientId'>;
   /** Replaces the kind's default body. */
   body?: string;
 }
@@ -104,7 +105,7 @@ export function offerPush(offerId: string, event: OfferEvent, offer: OfferPartie
  * Offers and nearby requests share a key per request, trips and payments another; the
  * verification result has its own (a newer review replaces an older one).
  */
-function collapseKeyOf({ kind, requestId }: PushData): string {
+function collapseKeyOf({ kind, requestId }: Push['data']): string {
   if (kind.startsWith('verification_')) return 'verification';
   return kind === 'nearby_request' || kind.startsWith('offer_')
     ? `offer:${requestId}`
@@ -244,7 +245,7 @@ export class NotificationsService implements OnApplicationShutdown {
         this.sender.send(tokens, {
           title: message.title,
           body: push.body ?? message.body,
-          data: push.data,
+          data: { ...push.data, recipientId: push.userId },
           collapseKey: collapseKeyOf(push.data),
         }),
         timedOut,
