@@ -1,40 +1,45 @@
-import { useMutation } from '@tanstack/react-query';
 import { StyleSheet, View } from 'react-native';
 
-import { googleErrorMessage } from '@/auth/errors';
-import { signInWithGoogle } from '@/auth/firebase-auth';
+import { isAppleSignInAvailable } from '@/auth/apple';
+import type { ProviderName } from '@/auth/auth-user';
+import { providerErrorMessage } from '@/auth/errors';
+import { signInWithApple, signInWithGoogle } from '@/auth/firebase-auth';
 import { isGoogleSignInAvailable } from '@/auth/google';
+import { useSignIn } from '@/auth/useSignIn';
 import { TermsConsent } from '@/features/legal/LegalLinks';
 import { useTranslation } from '@/i18n';
 import { useTheme } from '@/theme/theme';
+import { AppleButton } from '@/ui/AppleButton';
 import { GoogleButton } from '@/ui/GoogleButton';
 import { Text } from '@/ui/Text';
 
 import { Notice } from './AuthLayout';
 
 interface ProviderSignInProps {
-  /** An email sign-in is running. */
-  disabled?: boolean;
   /** Any of these buttons can create an account, so a screen that doesn't show the terms asks for them here. */
   showTerms?: boolean;
 }
 
 /**
  * The other ways to sign in, under the email form of the sign-in and sign-up
- * screens. Nothing when none is available. Sign in with Apple (#10) goes next
- * to the Google button.
+ * screens. Nothing when none is available. Apple comes first and is as large as
+ * Google: Apple asks for at least the same prominence.
  */
-export function ProviderSignIn({ disabled, showTerms }: ProviderSignInProps) {
+export function ProviderSignIn({ showTerms }: ProviderSignInProps) {
   const { t: tr } = useTranslation();
   const t = useTheme();
-  // On success the auth listener flips the session and the router leaves the screen.
-  const google = useMutation({
-    mutationFn: signInWithGoogle,
-    // Offline, fail with a message instead of waiting for the network.
-    networkMode: 'always',
-  });
-  if (!isGoogleSignInAvailable()) return null;
+  const provider = useSignIn((name: ProviderName) =>
+    name === 'apple' ? signInWithApple() : signInWithGoogle(),
+  );
+  const apple = isAppleSignInAvailable();
+  const google = isGoogleSignInAvailable();
+  if (!apple && !google) return null;
 
+  const button = (name: ProviderName) => ({
+    onPress: () => provider.start(name),
+    loading: provider.isPending && provider.method === name,
+    disabled: provider.busy,
+  });
   const line = [styles.line, { backgroundColor: t.color.track }];
   return (
     <View style={{ gap: t.space[4] }}>
@@ -45,13 +50,11 @@ export function ProviderSignIn({ disabled, showTerms }: ProviderSignInProps) {
         </Text>
         <View style={line} />
       </View>
-      {google.isError ? <Notice tone="danger" text={googleErrorMessage(google.error)} /> : null}
-      <GoogleButton
-        title={tr('auth:continueWithGoogle')}
-        onPress={() => google.mutate()}
-        loading={google.isPending}
-        disabled={disabled}
-      />
+      {provider.error && provider.method ? (
+        <Notice tone="danger" text={providerErrorMessage(provider.method, provider.error)} />
+      ) : null}
+      {apple ? <AppleButton title={tr('auth:continueWithApple')} {...button('apple')} /> : null}
+      {google ? <GoogleButton title={tr('auth:continueWithGoogle')} {...button('google')} /> : null}
       {showTerms ? <TermsConsent /> : null}
     </View>
   );
