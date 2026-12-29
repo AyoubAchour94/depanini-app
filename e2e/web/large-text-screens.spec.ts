@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, type Page, type Route, test } from '@playwright/test';
+import { expect, type Locator, type Page, type Route, test } from '@playwright/test';
 
 import { enlargeText, layoutProblems, scrollTo } from './layout';
 import { stubMap } from './mapStub';
 
 // The driver profile form and verification, request details, the active request,
-// the driver's job and "report a problem" on a small phone, in English, French and Arabic,
-// at normal and larger text: no option or button overlaps, clips or breaks a
-// word, and each one is a 44px target (#199). The API is answered in the
+// the driver's job, the trip summaries and past trips, "report a problem" and Account
+// on a small phone, in English, French and Arabic, at normal and larger text: nothing
+// overlaps, clips, breaks a word or hides a name, and every control is a 44px
+// target (#199, #207). The API is answered in the
 // browser, so every state can be shown; it needs both web apps and the Auth
 // emulator. E2E_SHOTS_DIR also writes a screenshot of each screen.
 const CUSTOMER_URL = (process.env.E2E_CUSTOMER_URL ?? 'http://localhost:8081').replace(/\/$/, '');
@@ -22,6 +23,8 @@ const PHONE = { width: 360, height: 640 };
 const WIDE_PHONE = { width: 430, height: 932 };
 /** How much the second pass enlarges every text, like a large system font. */
 const LARGE_TEXT = 1.6;
+/** Long, as many Tunisian names are: it must stay readable. */
+const DRIVER_NAME = 'Abderrahmane Ben Abdallah';
 const PASSWORD = 'Passw0rd!e2e';
 const run = Date.now().toString(36);
 const TUNIS = { latitude: 36.8065, longitude: 10.1815 };
@@ -66,7 +69,7 @@ const assigned = (tripStage: string, extra: object = {}) =>
 // The driver is there: cancelling now needs a reason.
 const ofCustomer = assigned('arrived', {
   driver: {
-    fullName: 'Sami Bouzid',
+    fullName: DRIVER_NAME,
     phone: '+21655666777',
     truckType: 'flatbed',
     plateNumber: '123 TU 4567',
@@ -88,8 +91,73 @@ const offer = {
   status: 'pending',
   expiresAt: minutes(3),
   createdAt: minutes(-1),
-  driver: { fullName: 'Nizar Hamdi', truckType: 'wheel_lift', rating: { average: 4.8, count: 37 } },
+  driver: {
+    fullName: DRIVER_NAME,
+    truckType: 'wheel_lift',
+    rating: { average: 4.8, count: 37 },
+  },
 };
+// The same fare as the customer's, so the other tag shows too.
+const matchingOffer = {
+  ...offer,
+  id: '33333333-3333-4333-8333-333333333333',
+  fare: 85,
+  driver: { ...offer.driver, fullName: 'Mohamed Ali Chaabouni', rating: { count: 1 } },
+};
+const nearby = {
+  id: TRIP_ID,
+  pickup: PICKUP,
+  dropoff: DROPOFF,
+  vehicleType: 'suv_van',
+  problemType: 'out_of_fuel',
+  note: 'Front left wheel is stuck',
+  distanceM: 18_400,
+  distanceToPickupM: 5_200,
+  proposedFare: 85,
+  suggestedFare: 80,
+  minFare: 64,
+  maxFare: 240,
+  createdAt: minutes(-2),
+  expiresAt: minutes(14),
+  customer: { rating: { average: 4.6, count: 12 } },
+  myOffer: null,
+};
+// Over and paid: the summaries, the past trip, its receipt and the rating form.
+const paid = {
+  ...completed,
+  assignedAt: minutes(-60),
+  enRouteAt: minutes(-55),
+  arrivedAt: minutes(-40),
+  towingAt: minutes(-30),
+  payment: { status: 'driver_confirmed', amountTnd: 85, receiptNo: 'DPN-2026-000123' },
+};
+const receipt = {
+  receiptNo: 'DPN-2026-000123',
+  completedAt: paid.completedAt,
+  pickup: PICKUP,
+  dropoff: DROPOFF,
+  distanceM: 18_400,
+  vehicleType: 'suv_van',
+  problemType: 'out_of_fuel',
+  agreedFare: 85,
+  method: 'cash',
+  driver: { fullName: DRIVER_NAME, truckType: 'wheel_lift' },
+  customer: { fullName: 'Amine Trabelsi' },
+};
+// An answered report, which still leaves room for another.
+const reports = [
+  {
+    id: '44444444-4444-4444-8444-444444444444',
+    requestId: TRIP_ID,
+    category: 'vehicle_damage',
+    note: 'Scratch on the left door',
+    status: 'resolved',
+    resolutionNote: 'Checked with the driver',
+    createdAt: minutes(-8),
+    resolvedAt: minutes(-7),
+  },
+];
+const rating = { mine: null, otherSideRated: false, canRate: true, deadline: minutes(10_000) };
 
 const CUSTOMER_PROFILE = { fullName: 'Amine Trabelsi', phone: '+21622333444' };
 const DRIVER_PROFILE = {
@@ -99,18 +167,27 @@ const DRIVER_PROFILE = {
   plateNumber: '123 TU 4567',
 };
 
-// Several pages of one kind: their "Remove page" links are stacked.
-const verification = {
-  status: 'unsubmitted',
-  documents: [1, 2, 3].map((n) => ({
-    id: `22222222-2222-4222-8222-22222222222${n}`,
-    kind: 'licence',
+// Several pages of one kind: their "Remove page" links are stacked. The registration
+// has the longest name of the documents.
+const pagesOf = (kind: string, digit: number) =>
+  [1, 2, 3].map((n) => ({
+    id: `22222222-2222-4222-8222-222222222${digit}${digit}${n}`,
+    kind,
     page: n,
     contentType: 'image/jpeg',
     sizeBytes: 1_200_000,
     createdAt: minutes(-5),
-  })),
-  missingKinds: ['registration', 'insurance', 'national_id'],
+  }));
+const verification = {
+  status: 'unsubmitted',
+  documents: [...pagesOf('licence', 1), ...pagesOf('registration', 2)],
+  missingKinds: ['insurance', 'national_id'],
+};
+const rejected = {
+  ...verification,
+  status: 'rejected',
+  rejectionReason: 'The photo of the registration is blurred',
+  missingKinds: [],
 };
 
 /** What the browser-side API answers; a screen sets it before opening. */
@@ -119,6 +196,7 @@ interface ApiState {
   active: unknown;
   job: unknown;
   verification?: unknown;
+  email?: string;
 }
 
 const CORS = {
@@ -146,7 +224,7 @@ async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) 
     if (pathname === '/me') {
       return json(route, {
         id: '0b5c1d2e-3f4a-4b6c-8d7e-9f0a1b2c3d4e',
-        email: 'e2e-large-text@example.com',
+        email: state.email ?? 'e2e-large-text@example.com',
         customerProfile: app === 'customer' && state.profile ? CUSTOMER_PROFILE : null,
         driverProfile: app === 'driver' && state.profile ? DRIVER_PROFILE : null,
       });
@@ -156,10 +234,25 @@ async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) 
     if (pathname === '/driver/verification' && state.verification) {
       return json(route, state.verification);
     }
-    if (pathname === '/tow-requests') return json(route, { items: [completed], nextCursor: null });
-    if (pathname === `/tow-requests/${TRIP_ID}`) return json(route, completed);
-    if (pathname === `/tow-requests/${TRIP_ID}/offers`) return json(route, [offer]);
-    if (pathname.endsWith('/reports')) return json(route, []);
+    if (pathname === '/tow-requests' || pathname === '/driver/jobs') {
+      return json(route, { items: [paid], nextCursor: null });
+    }
+    if (pathname === `/tow-requests/${TRIP_ID}`) return json(route, paid);
+    if (pathname === `/tow-requests/${TRIP_ID}/offers`) {
+      return json(route, [matchingOffer, offer]);
+    }
+    if (pathname === `/tow-requests/${TRIP_ID}/receipt`) return json(route, receipt);
+    if (pathname === `/tow-requests/${TRIP_ID}/rating`) return json(route, rating);
+    if (pathname === '/driver/presence') {
+      return json(route, { online: true, updatedAt: new Date().toISOString() });
+    }
+    if (pathname === '/driver/requests/nearby') return json(route, [nearby]);
+    if (pathname === '/driver/offers/active') return json(route, []);
+    if (pathname === '/driver/job/complete') {
+      state.job = null;
+      return json(route, paid);
+    }
+    if (pathname.endsWith('/reports')) return json(route, reports);
     return json(route, { message: 'not found' }, 404);
   });
   // No live socket: the screens read what is above.
@@ -177,6 +270,24 @@ async function emulator(endpoint: string, body: object) {
   expect(res.status, `emulator ${endpoint}`).toBe(200);
   return (await res.json()) as { idToken: string };
 }
+
+/** The plate's parts in the order they are drawn, left to right. */
+const plateOrder = (line: Locator) =>
+  line.evaluate((el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const at: [number, string][] = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text;
+      for (const part of node.data.matchAll(/123|TU|4567/g)) {
+        const range = document.createRange();
+        range.setStart(node, part.index);
+        range.setEnd(node, part.index + part[0].length);
+        const box = range.getBoundingClientRect();
+        at.push([box.top * 10_000 + box.left, part[0]]);
+      }
+    }
+    return at.sort((a, b) => a[0] - b[0]).map(([, part]) => part);
+  });
 
 /** Drags the map sheet to its highest snap point, where its content scrolls. */
 async function openSheet(page: Page) {
@@ -242,7 +353,7 @@ async function check(page: Page, where: string, { sheet = false } = {}) {
 for (const app of ['customer', 'driver'] as const) {
   for (const code of LANGUAGES) {
     test(`${app} screens at large text, ${code}`, async ({ browser }) => {
-      test.setTimeout(5 * 60_000);
+      test.setTimeout(10 * 60_000);
       const url = app === 'customer' ? CUSTOMER_URL : DRIVER_URL;
       const email = `e2e-large-text-${app}-${code}-${run}@example.com`;
       const { idToken } = await emulator('signUp', {
@@ -258,6 +369,8 @@ for (const app of ['customer', 'driver'] as const) {
       });
       try {
         const page = await context.newPage();
+        // "Cash received?" is asked before a job is completed.
+        page.on('dialog', (dialog) => void dialog.accept());
         const state: ApiState = { profile: true, active: null, job: null };
         await stubMap(page, 'light');
         await mockApi(page, app, state);
@@ -306,16 +419,60 @@ for (const app of ['customer', 'driver'] as const) {
           state.verification = verification;
           await open();
           await button(copy(code, 'verification').homeCardOpen).click();
-          await expect(page.getByRole('button', { name: /3/ })).toBeVisible();
+          await expect(page.getByRole('button', { name: /3/ }).first()).toBeVisible();
           await check(page, where('verification'));
           // Single-line rows put those links closest together.
           await page.setViewportSize(WIDE_PHONE);
           await open();
           await button(copy(code, 'verification').homeCardOpen).click();
-          await expect(page.getByRole('button', { name: /3/ })).toBeVisible();
+          await expect(page.getByRole('button', { name: /3/ }).first()).toBeVisible();
           await check(page, where('verification-wide'));
           await page.setViewportSize(PHONE);
+          state.verification = rejected;
+          await open();
+          await button(copy(code, 'verification').homeCardOpen).click();
+          await expect(page.getByRole('button', { name: /3/ }).first()).toBeVisible();
+          await check(page, where('verification-rejected'));
           state.verification = undefined;
+
+          // The home screen with a request nearby, and the request in full.
+          await open();
+          await page.getByRole('switch').click();
+          await expect(page.getByRole('button', { name: /Avenue Habib/ })).toBeVisible();
+          await check(page, where('home-online'), { sheet: true });
+          await page.getByRole('button', { name: /Avenue Habib/ }).click();
+          await expect(page.getByRole('radio').first()).toBeVisible();
+          await check(page, where('offer'), { sheet: true });
+
+          // Account, with an email that needs several lines and the truck's plate.
+          state.email = `karim.ben-salah.depannage@example-remorquage.tn`;
+          await open();
+          await button(account.title).click();
+          await expect(button(account.signOut)).toBeVisible();
+          await check(page, where('account'));
+          const truck = page.getByText('4567').locator('visible=true').first();
+          // The plate reads as on the truck, left to right, in every language.
+          expect.soft(await plateOrder(truck), 'plate on Account').toEqual(['123', 'TU', '4567']);
+          expect.soft(await page.locator('body').innerText()).not.toContain('\u200B');
+          state.email = undefined;
+
+          // A past job.
+          await open();
+          await page.getByRole('button', { name: account.title, exact: true }).waitFor();
+          await button(driver.myJobs).click();
+          await check(page, where('jobs'));
+          await page.getByRole('button').filter({ hasText: 'La Marsa' }).first().click();
+          await expect(button(trip.sendRating)).toBeVisible();
+          await check(page, where('job-detail'));
+
+          // Dropping off: the summary with the rating form.
+          state.job = job('towing');
+          await open();
+          await button(driver.jobCardAction).click();
+          await page.locator('[data-testid="map-sheet-footer"]:visible [role="button"]').click();
+          await expect(button(trip.sendRating)).toBeVisible();
+          await check(page, where('job-summary'));
+          state.job = null;
 
           await open();
           await button(account.title).click();
@@ -379,9 +536,15 @@ for (const app of ['customer', 'driver'] as const) {
             await open();
             await button(home.viewRequest).click();
           };
+          // The home screen while a request is open: its status tag.
+          state.active = request('open');
+          await open();
+          await expect(button(home.viewRequest)).toBeVisible();
+          await check(page, where('home-open'));
+
           state.active = request('open');
           await openActive();
-          await expect(button(home.accept)).toBeVisible();
+          await expect(button(home.accept).first()).toBeVisible();
           await check(page, where('active-open'), { sheet: true });
 
           state.active = ofCustomer;
@@ -392,10 +555,28 @@ for (const app of ['customer', 'driver'] as const) {
           await expect(text(home.cancelReasonRequired)).toBeVisible();
           await check(page, where('active-assigned'), { sheet: true });
 
+          // On the way: the stage bar, the driver and the call button.
+          state.active = { ...ofCustomer, tripStage: 'en_route', etaMin: 12 };
+          await openActive();
+          await expect(button(home.cancelRequest)).toBeVisible();
+          await check(page, where('active-en-route'), { sheet: true });
+
+          // Dropped off: the request completes while its screen is open.
+          state.active = ofCustomer;
+          await openActive();
+          await expect(button(home.cancelRequest)).toBeVisible();
+          state.active = { ...paid, driver: undefined };
+          await page.evaluate(() => {
+            window.dispatchEvent(new Event('focus'));
+            document.dispatchEvent(new Event('visibilitychange'));
+          });
+          await expect(button(trip.sendRating)).toBeVisible();
+          await check(page, where('trip-complete'));
+
           // Over: the request is still open when the screen is reached, then has expired.
           state.active = request('open');
           await openActive();
-          await expect(button(home.accept)).toBeVisible();
+          await expect(button(home.accept).first()).toBeVisible();
           state.active = request('expired', { expiresAt: minutes(-1) });
           await page.evaluate(() => {
             window.dispatchEvent(new Event('focus'));
@@ -410,11 +591,17 @@ for (const app of ['customer', 'driver'] as const) {
             await open();
             await button(account.title).click();
             await button(home.myRequests).click();
+            await expect(page.getByRole('button').filter({ hasText: 'La Marsa' })).toBeVisible();
+            await check(page, where('history'));
+            await open();
+            await button(account.title).click();
+            await button(home.myRequests).click();
             await page.getByRole('button').filter({ hasText: 'La Marsa' }).first().click();
           };
           await openTrip();
           await expect(button(trip.reportLink)).toBeVisible();
-          await check(page, where('report-link'));
+          await expect(button(trip.share)).toBeVisible();
+          await check(page, where('trip-detail'));
           await openTrip();
           await button(trip.reportLink).click();
           await button(trip.reportSend).click(); // Shows the validation messages.

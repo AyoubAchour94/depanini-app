@@ -30,8 +30,10 @@ export const enlargeText = (page: Page, factor: number) =>
  * What is wrong with the layout of the screen in view, empty when nothing is:
  * every control at least 44px (with the padding that only widens its target)
  * and tappable, no text outside its control or the screen, no word broken
- * across lines in a control or wider than the room inside its padding (on
- * Android and iOS that breaks it), nothing on top of anything. Left out: screens kept
+ * across lines anywhere, or in a control wider than the room inside its padding (on
+ * Android and iOS that breaks it) or within 4px of its sides, no text cut short,
+ * no text out of the filled box it sits in, nothing on top of anything (the map
+ * sheet included). Left out: screens kept
  * mounted but hidden, the map's own elements, and the back button of the web
  * navigation header (native apps draw their own).
  */
@@ -70,7 +72,11 @@ export const layoutProblems = (page: Page) =>
       const box = el.getBoundingClientRect();
       const style = getComputedStyle(el);
       const cut = style.textOverflow === 'ellipsis';
-      return rectsOf(node, start, start + length).map((r) => {
+      // Lines hidden by a clamp are not drawn.
+      const lines = rectsOf(node, start, start + length).filter(
+        (r) => style.webkitLineClamp === 'none' || r.top + r.height / 2 < box.bottom,
+      );
+      return lines.map((r) => {
         const height = Math.min(r.height, parseFloat(style.lineHeight) || r.height);
         const x = cut ? Math.max(r.left, box.left) : r.left;
         const right = cut ? Math.min(r.right, box.right) : r.right;
@@ -85,6 +91,48 @@ export const layoutProblems = (page: Page) =>
     };
 
     const problems: string[] = [];
+    /** The nearest box around a text that is drawn (a fill or a border): a card, a tag, a pill. */
+    const drawnBoxOf = (el: Element) => {
+      for (let up: Element | null = el; up && up !== document.body; up = up.parentElement) {
+        const style = getComputedStyle(up);
+        const filled = !/^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor);
+        if (filled || parseFloat(style.borderTopWidth) > 0) return up;
+      }
+      return null;
+    };
+    for (const node of textNodes(document.body)) {
+      const el = node.parentElement!;
+      // A part of an email or a receipt number may end a line: break there, not inside.
+      for (const word of node.data.matchAll(/[^\s\u200B@.-]+/g)) {
+        const rects = rectsOf(node, word.index, word.index + word[0].length);
+        if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
+          problems.push(`the word "${word[0]}" is broken`);
+        }
+      }
+      const cut = el as HTMLElement;
+      const style = getComputedStyle(cut);
+      // One line with an ellipsis. Addresses clamped to two lines in a list are left to their design.
+      const clamped = style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none';
+      const oneLine = style.textOverflow === 'ellipsis' && style.webkitLineClamp === 'none';
+      if (oneLine && cut.scrollWidth > cut.clientWidth + 1) {
+        problems.push(`"${node.data}" is cut short`);
+      }
+      const drawn = drawnBoxOf(el);
+      // A scrolling box holds more than it shows, and so does a card around one.
+      const scroller = scrollerOf(el);
+      const scrolls = scroller && drawn?.contains(scroller);
+      if (drawn && !scrolls && !/auto|scroll/.test(getComputedStyle(drawn).overflowY)) {
+        const outer = drawn.getBoundingClientRect();
+        const words = [...node.data.matchAll(/\S+/g)];
+        if (
+          !clamped &&
+          !words.every((w) => linesOf(node, w.index, w[0].length).every((r) => inside(r, outer)))
+        ) {
+          problems.push(`"${node.data}" sticks out of its box`);
+        }
+      }
+    }
+
     const controls = [
       ...document.querySelectorAll<HTMLElement>(
         '[role="button"], [role="radio"], [role="link"], [role="checkbox"]',
@@ -116,11 +164,40 @@ export const layoutProblems = (page: Page) =>
         if (!words.every((w) => linesOf(node, w.index, w[0].length).every((r) => inside(r, box)))) {
           problems.push(`"${name}": its text sticks out`);
         }
+        // Words in a control that shows its edges keep clear of them.
+        const style = getComputedStyle(control);
+        const edged =
+          !/^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor) ||
+          (parseFloat(style.borderTopWidth) > 0 && !/rgba\(.*, 0\)/.test(style.borderTopColor));
+        if (
+          edged &&
+          words.some((w) =>
+            linesOf(node, w.index, w[0].length).some(
+              (r) => r.left - box.left < 4 || box.right - r.right < 4,
+            ),
+          )
+        ) {
+          problems.push(`"${name}": its text touches its sides`);
+        }
         for (const word of words) {
           const rects = rectsOf(node, word.index, word.index + word[0].length);
           if (rects.some((r) => r.width > room + 1)) {
             problems.push(`"${name}": the word "${word[0]}" is wider than its room`);
           }
+        }
+      }
+    }
+
+    // The map's floating controls and status (not in the sheet) stay clear of the sheet.
+    for (const panel of document.querySelectorAll('[data-testid="map-sheet-panel"]')) {
+      if (!shown(panel)) continue;
+      const sheet = panel.getBoundingClientRect();
+      const screen = panel.closest('[data-testid="map-sheet"]')!.parentElement!;
+      for (const node of textNodes(screen)) {
+        if (panel.contains(node)) continue;
+        const drawn = drawnBoxOf(node.parentElement!) ?? node.parentElement!;
+        if (overlap(drawn.getBoundingClientRect(), sheet)) {
+          problems.push(`"${node.data}" runs under the sheet`);
         }
       }
     }

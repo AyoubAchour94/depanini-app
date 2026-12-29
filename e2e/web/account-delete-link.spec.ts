@@ -101,16 +101,19 @@ async function expectReachable(page: Page, link: Locator, signOut: Locator, wher
 /** Where the lines of the email on the Account card break, as the text on each side. */
 const emailBreaks = (page: Page, email: string) =>
   page.evaluate((address) => {
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const breaks: string[] = [];
-    let found = false;
+    // The email may be in several text nodes, with a place to break between them.
+    const shown = [...document.querySelectorAll('div, span')].filter(
+      (el) => el.textContent?.replaceAll('\u200B', '') === address,
+    );
+    const element = shown.at(-1);
+    if (!element) return ['the email is not on the screen'];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let top: number | undefined;
+    let before = '';
     while (walker.nextNode()) {
       const node = walker.currentNode as Text;
-      if (node.data.replaceAll('\u200B', '') !== address) continue;
-      found = true;
-      const range = document.createRange();
-      let top: number | undefined;
-      let before = '';
       for (let i = 0; i < node.data.length; i += 1) {
         if (node.data[i] === '\u200B') continue;
         range.setStart(node, i);
@@ -119,14 +122,14 @@ const emailBreaks = (page: Page, email: string) =>
         if (top !== undefined && y > top + 2) {
           // Fine before "@" or "." and after "-"; anywhere else is inside a word.
           if (!'@.'.includes(node.data[i]!) && !before.endsWith('-')) {
-            breaks.push(`${before}|${node.data.slice(i)}`);
+            breaks.push(`${before}|${address.slice(before.length)}`);
           }
         }
         top = y;
         before += node.data[i];
       }
     }
-    return found ? breaks : ['the email is not on the screen'];
+    return breaks;
   }, email);
 
 /** A real click at the link's centre (no scrolling into view) opens the deletion screen; then back. */
