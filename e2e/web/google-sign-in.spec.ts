@@ -16,6 +16,8 @@ import {
   openSignIn,
   PROFILE,
   useNewAccount,
+  userExists,
+  watchDeletions,
 } from './providerWindow';
 
 const PASSWORD = 'Passw0rd!e2e';
@@ -60,6 +62,56 @@ test('a new user signs up with Google, comes back, and deletes the account', asy
     await expect(page.getByText(email)).toBeVisible();
     await deleteAccount(page, email);
     expect((await emulator('signInWithPassword', { email, password: PASSWORD })).status).toBe(400);
+  } finally {
+    await context.close();
+  }
+});
+
+test('deleting with a closed window or another Google account deletes nothing', async ({
+  browser,
+}) => {
+  const email = `e2e-google-delete-${run}@example.com`;
+  const existing = `e2e-google-existing-${run}@example.com`;
+  const unknown = `e2e-google-unknown-${run}@example.com`;
+  const { context, page } = await openSignIn(browser);
+  try {
+    // Someone else, who already uses Depanini.
+    const someoneElse = await openGoogle(page);
+    await accountId(page, () => useNewAccount(someoneElse, existing));
+    await button(page, 'Sign out').click();
+
+    const popup = await openGoogle(page);
+    const account = await accountId(page, () => useNewAccount(popup, email));
+    await field(page, 'Phone').fill(PROFILE.phone);
+    await button(page, 'Continue').click();
+    await button(page, 'Account').click();
+    await button(page, 'Delete account').click();
+    const deletions = watchDeletions(page);
+
+    await (await openGoogle(page, 'Delete my account')).close();
+    await expect(button(page, 'Delete my account')).toBeEnabled({ timeout: 30_000 });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+
+    const refused = 'That is a different Google account. Choose the one you signed in with.';
+    await useNewAccount(await openGoogle(page, 'Delete my account'), unknown);
+    await expect(page.getByRole('alert')).toHaveText(refused);
+    // No user is left behind for an account that was never here.
+    expect(await userExists(unknown)).toBe(false);
+
+    await chooseAccount(await openGoogle(page, 'Delete my account'), existing);
+    await expect(button(page, 'Delete my account')).toBeEnabled();
+    await expect(page.getByRole('alert')).toHaveText(refused);
+    // But the user of someone who was is untouched.
+    expect(await userExists(existing)).toBe(true);
+    expect(deletions).toEqual([]);
+
+    // Still the same session, also after a reload.
+    expect(await accountId(page, () => page.goto(CUSTOMER_URL))).toBe(account);
+    await button(page, 'Account').click();
+    await expect(page.getByText(email)).toBeVisible();
+    await deleteAccount(page, email);
+    expect(deletions).toHaveLength(1);
+    expect(await userExists(email)).toBe(false);
   } finally {
     await context.close();
   }

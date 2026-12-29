@@ -25,6 +25,41 @@ export async function emulator(endpoint: string, body: object) {
   return { status: res.status, body: (await res.json()) as { idToken: string; localId: string } };
 }
 
+/** Links Apple to an existing user, as signing in with Apple does for a verified address. */
+export async function linkApple(idToken: string, email: string) {
+  const claims = JSON.stringify({ sub: `apple-${email}`, email, email_verified: true });
+  const { status } = await emulator('signInWithIdp', {
+    idToken,
+    postBody: new URLSearchParams({ id_token: claims, providerId: 'apple.com' }).toString(),
+    requestUri: 'http://localhost',
+    returnSecureToken: true,
+  });
+  expect(status).toBe(200);
+}
+
+/** Whether a Firebase user has this address; asks the emulator as its owner. */
+export async function userExists(email: string): Promise<boolean> {
+  const res = await fetch(
+    `${AUTH_EMULATOR}/identitytoolkit.googleapis.com/v1/projects/depanini-dev/accounts:lookup`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer owner' },
+      body: JSON.stringify({ email: [email] }),
+    },
+  );
+  expect(res.status).toBe(200);
+  return Boolean(((await res.json()) as { users?: unknown[] }).users?.length);
+}
+
+/** Counts the account deletions this page asks the API for. */
+export function watchDeletions(page: Page): string[] {
+  const deletions: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'DELETE') deletions.push(r.url());
+  });
+  return deletions;
+}
+
 export async function api(token: string, method: string, path: string, body?: object) {
   const res = await fetch(`${API_URL}${path}`, {
     method,
