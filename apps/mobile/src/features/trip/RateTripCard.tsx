@@ -2,14 +2,17 @@ import {
   customerRatingInputSchema,
   driverRatingInputSchema,
   MAX_RATING_COMMENT_LENGTH,
+  VALIDATION,
 } from '@depanini/shared';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { apiErrorText } from '@/api/errorText';
 import { useMyRating, useSubmitRating } from '@/api/towRequests';
 import { useDriverStrings } from '@/features/driver/strings';
 import { useRequestStrings } from '@/features/request/strings';
+import { validationText } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -75,7 +78,9 @@ export function RateTripCard({ side, requestId }: { side: RatingSide; requestId:
   const onSend = () => {
     const parsed = schema.safeParse({ stars: stars || undefined, tags, comment });
     if (!parsed.success) {
-      setHint(parsed.error.issues[0]?.path[0] === 'tags' ? t.tagsRequired : t.pickStars);
+      const issue = parsed.error.issues[0];
+      if (issue?.message === VALIDATION.tagsMax) setHint(validationText(issue.message));
+      else setHint(issue?.path[0] === 'tags' ? t.tagsRequired : t.pickStars);
       return;
     }
     setHint(undefined);
@@ -148,7 +153,9 @@ export function RateTripCard({ side, requestId }: { side: RatingSide; requestId:
         {t.commentCounter(comment.length, MAX_RATING_COMMENT_LENGTH)}
       </Text>
       {hint ? <Text tone="danger">{hint}</Text> : null}
-      {submit.isError && !hint && !conflict ? <Text tone="danger">{t.ratingFailed}</Text> : null}
+      {submit.isError && !hint && !conflict ? (
+        <Text tone="danger">{apiErrorText(submit.error, t.ratingFailed)}</Text>
+      ) : null}
       <Button title={t.sendRating} loading={submit.isPending} onPress={onSend} />
     </Card>
   );

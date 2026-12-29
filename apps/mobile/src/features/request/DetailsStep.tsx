@@ -10,6 +10,7 @@ import { useContext, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
+import { validationText } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { ChoiceField } from '@/ui/ChoiceField';
@@ -70,7 +71,11 @@ export function DetailsStep({ initial, onConfirm }: DetailsStepProps) {
           options={vehicleOptions}
           value={vehicleType}
           onChange={setVehicleType}
-          error={submitted && !vehicle.success ? vehicle.error.issues[0]?.message : undefined}
+          error={
+            submitted && !vehicle.success
+              ? validationText(vehicle.error.issues[0]?.message)
+              : undefined
+          }
         />
         <ChoiceField
           wrap
@@ -78,7 +83,11 @@ export function DetailsStep({ initial, onConfirm }: DetailsStepProps) {
           options={problemOptions}
           value={problemType}
           onChange={setProblemType}
-          error={submitted && !problem.success ? problem.error.issues[0]?.message : undefined}
+          error={
+            submitted && !problem.success
+              ? validationText(problem.error.issues[0]?.message)
+              : undefined
+          }
         />
         <View style={styles.note}>
           <TextField

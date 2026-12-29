@@ -2,7 +2,8 @@ import { MAX_RESOLUTION_NOTE_LENGTH, resolveInputSchema } from '@depanini/shared
 import { type UseMutationResult } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 
-import { useTranslation } from '../../i18n';
+import { apiErrorText } from '../../api/errorText';
+import { useTranslation, validationText } from '../../i18n';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { TextArea } from '../../ui/Input';
@@ -25,8 +26,7 @@ export function ResolveDialog({ title, noteLabel, resolve, onClose }: Props) {
     event.preventDefault();
     const parsed = resolveInputSchema.safeParse({ note });
     if (!parsed.success) {
-      // The schema's texts are English; say it in the active language instead.
-      setInvalid(note.trim() ? t('queues:noteTooLong') : t('queues:noteRequired'));
+      setInvalid(validationText(t, parsed.error.issues[0]?.message ?? ''));
       return;
     }
     setInvalid(null);
@@ -45,7 +45,7 @@ export function ResolveDialog({ title, noteLabel, resolve, onClose }: Props) {
         />
         {resolve.error ? (
           <p role="alert" className="error">
-            {resolve.error.message}
+            {apiErrorText(t, resolve.error)}
           </p>
         ) : null}
         <div className="dialog__actions">

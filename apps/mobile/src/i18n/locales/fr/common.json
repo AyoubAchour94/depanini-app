@@ -14,5 +14,9 @@
   },
   "truckLine": "{{truck}} · {{plate}}",
   "sheetSize": "Taille du panneau",
-  "rangeLabel": "{{value}}, entre {{min}} et {{max}}"
+  "rangeLabel": "{{value}}, entre {{min}} et {{max}}",
+  "errors": {
+    "rateLimited": "Trop de requêtes. Patientez un instant puis réessayez.",
+    "driverNotApproved": "Vos documents doivent être validés avant de pouvoir travailler."
+  }
 }

@@ -72,7 +72,7 @@ export function DriverProfileForm({
 
   const action = (
     <>
-      {save.isError ? <SaveError /> : null}
+      {save.isError ? <SaveError error={save.error} /> : null}
       {showTruck ? (
         <Button
           size="big"

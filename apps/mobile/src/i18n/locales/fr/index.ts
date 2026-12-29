@@ -8,6 +8,7 @@ import profile from './profile.json';
 import request from './request.json';
 import status from './status.json';
 import trip from './trip.json';
+import validation from './validation.json';
 import verification from './verification.json';
 
 /** French, the default language. Same keys as `en`. */
@@ -22,5 +23,6 @@ export const fr = {
   request,
   status,
   trip,
+  validation,
   verification,
 };

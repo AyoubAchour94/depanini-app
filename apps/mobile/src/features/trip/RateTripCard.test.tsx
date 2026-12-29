@@ -121,6 +121,18 @@ describe('RateTripCard', () => {
     expect(posts).toEqual([{ stars: 2, tags: ['made_me_wait'] }]);
   });
 
+  it('says when there are too many tags', async () => {
+    await renderCard();
+    await screen.findByText('Rate your driver');
+
+    await fireEvent.press(star(5));
+    for (const tag of screen.getAllByRole('checkbox').slice(0, 6)) await fireEvent.press(tag);
+    await fireEvent.press(screen.getByRole('button', { name: 'Send rating' }));
+
+    expect(screen.getByText('Pick at most 5 tags')).toBeOnTheScreen();
+    expect(posts).toEqual([]);
+  });
+
   it('sends 3 stars with no tag', async () => {
     await renderCard();
     await screen.findByText('Rate your driver');

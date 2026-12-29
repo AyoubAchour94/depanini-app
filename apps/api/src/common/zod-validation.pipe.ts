@@ -1,5 +1,19 @@
 import { BadRequestException, type PipeTransform } from '@nestjs/common';
+import { englishValidationMessage, isValidationKey } from '@depanini/shared';
 import type { z } from 'zod';
+
+/**
+ * The `issues` of a 400: each names its field by `path` and says what is wrong in English
+ * (`message`). An issue from a shared schema also has its stable message key as `code`,
+ * which clients translate.
+ */
+export function validationIssues(issues: readonly z.core.$ZodIssue[]) {
+  return issues.map(({ path, message }) => ({
+    path,
+    message: englishValidationMessage(message),
+    ...(isValidationKey(message) ? { code: message } : {}),
+  }));
+}
 
 /**
  * Validates a request body (or other argument) against a zod schema from
@@ -17,7 +31,7 @@ export class ZodValidationPipe<T extends z.ZodType> implements PipeTransform<unk
       throw new BadRequestException({
         statusCode: 400,
         message: 'Validation failed',
-        issues: result.error.issues.map(({ path, message }) => ({ path, message })),
+        issues: validationIssues(result.error.issues),
       });
     }
     return result.data;

@@ -13,6 +13,7 @@ import {
   vehicleTypeSchema,
 } from './tow-request';
 import { driverDocumentSchema, verificationStatusSchema } from './verification';
+import { VALIDATION } from './validation';
 
 /** Wraps an item schema in the cursor page the admin lists return. */
 function adminPageSchema<T extends z.ZodType>(item: T) {
@@ -37,8 +38,8 @@ export const reviewInputSchema = z.discriminatedUnion('decision', [
     reason: z
       .string()
       .trim()
-      .min(1, 'Give a reason')
-      .max(MAX_REJECTION_REASON_LENGTH, 'Reason is too long'),
+      .min(1, VALIDATION.reasonRequired)
+      .max(MAX_REJECTION_REASON_LENGTH, VALIDATION.reasonTooLong),
   }),
 ]);
 
@@ -49,8 +50,8 @@ export const resolveInputSchema = z.object({
   note: z
     .string()
     .trim()
-    .min(1, 'Write a note')
-    .max(MAX_RESOLUTION_NOTE_LENGTH, 'Note is too long'),
+    .min(1, VALIDATION.resolutionNoteRequired)
+    .max(MAX_RESOLUTION_NOTE_LENGTH, VALIDATION.resolutionNoteTooLong),
 });
 
 export type ResolveInput = z.input<typeof resolveInputSchema>;

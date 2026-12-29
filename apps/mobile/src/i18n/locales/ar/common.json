@@ -1,5 +1,5 @@
 {
-  "money": "\u200f{{amount}} TND",
+  "money": "‏{{amount}} TND",
   "distance": {
     "km": "{{value}} كم",
     "meters": "{{value}} م"
@@ -14,5 +14,9 @@
   },
   "truckLine": "{{truck}} · {{plate}}",
   "sheetSize": "حجم اللوحة",
-  "rangeLabel": "{{value}}، بين {{min}} و{{max}}"
+  "rangeLabel": "{{value}}، بين {{min}} و{{max}}",
+  "errors": {
+    "rateLimited": "طلبات كثيرة. انتظر لحظة ثم أعد المحاولة.",
+    "driverNotApproved": "يجب الموافقة على وثائقك قبل أن تتمكّن من العمل."
+  }
 }

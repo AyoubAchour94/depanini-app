@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { truckTypeSchema } from './account';
 import { ratingSummarySchema } from './rating';
+import { VALIDATION } from './validation';
 
 /** The states of an offer. Only `pending` can still change. */
 export const OFFER_STATUSES = [
@@ -23,7 +24,7 @@ export type OfferStatus = z.infer<typeof offerStatusSchema>;
  */
 export const offerInputSchema = z.object({
   /** Whole dinars. */
-  fare: z.number().int('Enter a whole number of dinars').positive('Enter a fare'),
+  fare: z.number().int(VALIDATION.fareWhole).positive(VALIDATION.fareRequired),
 });
 
 export type OfferInput = z.input<typeof offerInputSchema>;

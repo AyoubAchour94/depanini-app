@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
-import { useTranslation } from '@/i18n';
+import { apiErrorText } from '@/api/errorText';
+import { useTranslation, validationText } from '@/i18n';
 import { Text } from '@/ui/Text';
 import { TextField } from '@/ui/TextField';
 
@@ -10,7 +11,8 @@ export type FieldErrors<Field extends string> = Partial<Record<Field, string>>;
 /** The first message per field from a failed parse of a form's schema. */
 export function fieldErrorsOf<Field extends string>(error: z.ZodError): FieldErrors<Field> {
   const errors: FieldErrors<Field> = {};
-  for (const issue of error.issues) errors[String(issue.path[0]) as Field] ??= issue.message;
+  for (const issue of error.issues)
+    errors[String(issue.path[0]) as Field] ??= validationText(issue.message);
   return errors;
 }
 
@@ -59,11 +61,11 @@ export function PersonalFields({
 }
 
 /** Shown when the API didn't accept a save. */
-export function SaveError() {
+export function SaveError({ error }: { error: Error }) {
   const { t } = useTranslation();
   return (
     <Text accessibilityRole="alert" tone="danger" variant="bodyStrong">
-      {t('profile:saveFailed')}
+      {apiErrorText(error, t('profile:saveFailed'))}
     </Text>
   );
 }

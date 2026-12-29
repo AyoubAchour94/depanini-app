@@ -1,0 +1,70 @@
+{
+  "name": {
+    "required": "أدخل اسمك",
+    "tooLong": "الاسم طويل جدًا"
+  },
+  "plate": {
+    "required": "أدخل رقم اللوحة",
+    "tooLong": "رقم اللوحة طويل جدًا"
+  },
+  "truckType": {
+    "required": "اختر نوع شاحنتك"
+  },
+  "vehicleType": {
+    "required": "اختر نوع المركبة"
+  },
+  "problemType": {
+    "required": "اختر المشكلة"
+  },
+  "reason": {
+    "required": "اذكر السبب",
+    "tooLong": "السبب طويل جدًا"
+  },
+  "resolutionNote": {
+    "required": "اكتب ملاحظة",
+    "tooLong": "الملاحظة طويلة جدًا"
+  },
+  "fare": {
+    "whole": "أدخل عددًا صحيحًا من الدنانير",
+    "required": "أدخل الأجرة"
+  },
+  "cash": {
+    "confirm": "أكّد أنك استلمت المبلغ نقدًا"
+  },
+  "disputeNote": {
+    "required": "أخبرنا بما حدث"
+  },
+  "note": {
+    "tooLong": "الملاحظة طويلة جدًا"
+  },
+  "phone": {
+    "invalid": "أدخل رقمًا تونسيًا: +216 متبوعًا بـ 8 أرقام"
+  },
+  "location": {
+    "notInTunisia": "يجب أن يكون الموقع في تونس"
+  },
+  "place": {
+    "notInTunisia": "اختر مكانًا في تونس"
+  },
+  "address": {
+    "required": "أدخل العنوان",
+    "tooLong": "العنوان طويل جدًا"
+  },
+  "rating": {
+    "pick": "اختر تقييمًا"
+  },
+  "tags": {
+    "max": "اختر {{max}} وسوم على الأكثر",
+    "duplicate": "لا يمكن استخدام الوسم نفسه مرتين",
+    "required": "أخبرنا بما حدث: اختر وسمًا واحدًا على الأقل"
+  },
+  "comment": {
+    "tooLong": "التعليق طويل جدًا"
+  },
+  "category": {
+    "required": "اختر فئة"
+  },
+  "reportNote": {
+    "required": "أخبرنا بما حدث"
+  }
+}

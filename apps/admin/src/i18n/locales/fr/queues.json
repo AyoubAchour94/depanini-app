@@ -37,7 +37,5 @@
   "resolve": "Résoudre",
   "resolveConfirm": "Confirmer la résolution",
   "resolvedBy": "Résolu par {{who}} le {{date}}",
-  "anAdmin": "un administrateur",
-  "noteRequired": "Écrivez une note",
-  "noteTooLong": "La note est trop longue"
+  "anAdmin": "un administrateur"
 }

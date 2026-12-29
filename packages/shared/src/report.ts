@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VALIDATION } from './validation';
 
 /** How many days after a trip ends it can still be reported. */
 export const REPORT_WINDOW_DAYS = 14;
@@ -15,7 +16,7 @@ export const REPORT_CATEGORIES = [
   'other',
 ] as const;
 
-export const reportCategorySchema = z.enum(REPORT_CATEGORIES, 'Choose a category');
+export const reportCategorySchema = z.enum(REPORT_CATEGORIES, VALIDATION.categoryRequired);
 
 export type ReportCategory = z.infer<typeof reportCategorySchema>;
 
@@ -31,8 +32,8 @@ export const reportInputSchema = z.object({
   note: z
     .string()
     .trim()
-    .min(1, 'Tell us what happened')
-    .max(MAX_REPORT_NOTE_LENGTH, 'Note is too long'),
+    .min(1, VALIDATION.reportNoteRequired)
+    .max(MAX_REPORT_NOTE_LENGTH, VALIDATION.noteTooLong),
 });
 
 export type ReportInput = z.input<typeof reportInputSchema>;

@@ -1,0 +1,70 @@
+{
+  "name": {
+    "required": "Enter your name",
+    "tooLong": "Name is too long"
+  },
+  "plate": {
+    "required": "Enter your plate number",
+    "tooLong": "Plate number is too long"
+  },
+  "truckType": {
+    "required": "Choose your truck type"
+  },
+  "vehicleType": {
+    "required": "Choose your vehicle type"
+  },
+  "problemType": {
+    "required": "Choose the problem"
+  },
+  "reason": {
+    "required": "Give a reason",
+    "tooLong": "Reason is too long"
+  },
+  "resolutionNote": {
+    "required": "Write a note",
+    "tooLong": "Note is too long"
+  },
+  "fare": {
+    "whole": "Enter a whole number of dinars",
+    "required": "Enter a fare"
+  },
+  "cash": {
+    "confirm": "Confirm you received the cash"
+  },
+  "disputeNote": {
+    "required": "Tell us what went wrong"
+  },
+  "note": {
+    "tooLong": "Note is too long"
+  },
+  "phone": {
+    "invalid": "Enter a Tunisian number: +216 followed by 8 digits"
+  },
+  "location": {
+    "notInTunisia": "Location must be in Tunisia"
+  },
+  "place": {
+    "notInTunisia": "Choose a place in Tunisia"
+  },
+  "address": {
+    "required": "Enter an address",
+    "tooLong": "Address is too long"
+  },
+  "rating": {
+    "pick": "Pick a rating"
+  },
+  "tags": {
+    "max": "Pick at most {{max}} tags",
+    "duplicate": "Each tag can only be used once",
+    "required": "Tell us what went wrong: pick at least one tag"
+  },
+  "comment": {
+    "tooLong": "Comment is too long"
+  },
+  "category": {
+    "required": "Choose a category"
+  },
+  "reportNote": {
+    "required": "Tell us what happened"
+  }
+}

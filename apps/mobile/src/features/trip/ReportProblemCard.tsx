@@ -11,7 +11,9 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { apiErrorText } from '@/api/errorText';
 import { useSubmitReport, useTripReports } from '@/api/reports';
+import { validationText } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { ChoiceField } from '@/ui/ChoiceField';
@@ -67,7 +69,7 @@ export function ReportProblemCard({ request }: { request: TowRequest }) {
     const parsed = reportInputSchema.safeParse({ category, note });
     if (!parsed.success) {
       const field = (name: string) =>
-        parsed.error.issues.find((issue) => issue.path[0] === name)?.message;
+        validationText(parsed.error.issues.find((issue) => issue.path[0] === name)?.message);
       setErrors({ category: field('category'), note: field('note') });
       return;
     }
@@ -138,7 +140,7 @@ export function ReportProblemCard({ request }: { request: TowRequest }) {
           </Text>
           {submit.isError ? (
             <Text tone="danger" variant="bodyStrong">
-              {conflict ? t.reportConflict : t.reportFailed}
+              {conflict ? t.reportConflict : apiErrorText(submit.error, t.reportFailed)}
             </Text>
           ) : null}
           <Button size="big" title={t.reportSend} loading={submit.isPending} onPress={onSend} />

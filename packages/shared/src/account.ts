@@ -2,8 +2,13 @@ import { z } from 'zod';
 
 import { tunisianPhoneSchema } from './phone';
 import { verificationStatusSchema } from './verification';
+import { VALIDATION } from './validation';
 
-const fullNameSchema = z.string().trim().min(1, 'Enter your name').max(100, 'Name is too long');
+const fullNameSchema = z
+  .string()
+  .trim()
+  .min(1, VALIDATION.nameRequired)
+  .max(100, VALIDATION.nameTooLong);
 
 /**
  * Body of `PUT /me/customer-profile`: what a customer fills in before using
@@ -28,7 +33,7 @@ export type CustomerProfile = z.infer<typeof customerProfileSchema>;
 /** The kinds of tow truck a driver can operate. Extend as the fleet grows. */
 export const TRUCK_TYPES = ['flatbed', 'wheel_lift'] as const;
 
-export const truckTypeSchema = z.enum(TRUCK_TYPES, 'Choose your truck type');
+export const truckTypeSchema = z.enum(TRUCK_TYPES, VALIDATION.truckTypeRequired);
 
 export type TruckType = z.infer<typeof truckTypeSchema>;
 
@@ -44,8 +49,8 @@ export const driverProfileInputSchema = z.object({
   plateNumber: z
     .string()
     .trim()
-    .min(1, 'Enter your plate number')
-    .max(20, 'Plate number is too long')
+    .min(1, VALIDATION.plateRequired)
+    .max(20, VALIDATION.plateTooLong)
     .toUpperCase(),
 });
 

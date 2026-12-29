@@ -12,5 +12,15 @@
   "language": "Language",
   "notFound": "Page not found.",
   "somethingWentWrong": "Something went wrong. Reload the page.",
-  "nothingHere": "Nothing here."
+  "nothingHere": "Nothing here.",
+  "errors": {
+    "invalid": "Check what you entered and try again.",
+    "forbidden": "You are not allowed to do this.",
+    "notFound": "This item no longer exists.",
+    "conflict": "This item changed since you opened it. Reload the page and try again.",
+    "tooManyRequests": "Too many requests. Wait a moment and try again.",
+    "server": "The server had a problem. Try again shortly.",
+    "network": "Could not reach the server. Check your connection and try again.",
+    "failed": "The request failed. Try again."
+  }
 }
