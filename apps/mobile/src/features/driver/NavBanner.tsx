@@ -39,10 +39,10 @@ export function NavBanner({ title, target, address, distance }: NavBannerProps) 
         </Text>
       </View>
       <View style={styles.text}>
-        <Text variant="figureSmall" style={{ color: c.onBanner }} numberOfLines={1}>
+        <Text variant="figureSmall" style={{ color: c.onBanner }}>
           {distance ?? title}
         </Text>
-        <Text variant="caption" style={{ color: c.onBanner, opacity: 0.8 }} numberOfLines={1}>
+        <Text variant="caption" style={{ color: c.onBanner, opacity: 0.8 }}>
           {tr('driver:navLine', { target, address })}
         </Text>
       </View>

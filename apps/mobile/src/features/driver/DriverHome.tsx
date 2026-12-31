@@ -21,6 +21,7 @@ import { DirectionalGlyph } from '@/ui/DirectionalGlyph';
 import { Num } from '@/ui/Num';
 import { Pill } from '@/ui/Pill';
 import { Text } from '@/ui/Text';
+import { WidestWord } from '@/ui/WidestWord';
 
 import { useDriverStrings } from './strings';
 import { isTestLocationEnabled, setTestLocation, useTestLocation } from './testLocation';
@@ -53,6 +54,15 @@ export function DriverHome() {
   // Until the state loads the switch stays usable: the API refuses an unapproved driver anyway.
   const gated = status !== undefined && status !== 'approved';
   const approvedNotice = useApprovalNotice(status);
+  // The widest word of the sheet's title: with large text the link beside it moves under it.
+  const [titleWord, setTitleWord] = useState(0);
+  const title = job.data
+    ? ''
+    : !online
+      ? t.offlineTitle
+      : nearby.data
+        ? t.requestsNearby(nearby.data.length)
+        : '';
 
   // Approval was lost (or never given): go offline and show the card.
   useEffect(() => {
@@ -114,17 +124,14 @@ export function DriverHome() {
         children: (
           <View style={{ gap: theme.space[3] }}>
             <View style={styles.titleRow}>
-              <Text variant="title" style={styles.title}>
-                {job.data
-                  ? ''
-                  : !online
-                    ? t.offlineTitle
-                    : nearby.data
-                      ? t.requestsNearby(nearby.data.length)
-                      : ''}
+              <Text variant="title" style={[styles.title, { minWidth: titleWord }]}>
+                {title}
               </Text>
-              <Button title={t.myJobs} kind="link" onPress={() => router.push('/jobs')} />
+              <View style={styles.end}>
+                <Button title={t.myJobs} kind="link" onPress={() => router.push('/jobs')} />
+              </View>
             </View>
+            <WidestWord words={title.split(/\s+/)} variant="title" onWidth={setTitleWord} />
             {gated ? (
               <View style={[styles.card, { backgroundColor: theme.color.surface2 }]}>
                 <Text variant="heading">{v.homeCardTitle}</Text>
@@ -297,7 +304,7 @@ function RequestRow({ request, first }: { request: NearbyRequest; first: boolean
 
 const styles = StyleSheet.create({
   onlinePill: {
-    height: 44,
+    minHeight: 44,
     paddingStart: 16,
     paddingEnd: 8,
     flexDirection: 'row',
@@ -305,8 +312,15 @@ const styles = StyleSheet.create({
     gap: 8,
     alignSelf: 'flex-start',
   },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  titleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   title: { flex: 1 },
+  end: { marginStart: 'auto' },
   card: { borderRadius: 14, padding: 16, gap: 6 },
   linkStart: { alignSelf: 'flex-start' },
   testActions: { flexDirection: 'row', gap: 20 },

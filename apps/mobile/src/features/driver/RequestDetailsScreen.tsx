@@ -1,5 +1,5 @@
 import { router, Stack, useIsFocused } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useActiveOffers, useCachedNearbyRequest, useDriverJob } from '@/api/driver';
@@ -15,6 +15,7 @@ import { Button } from '@/ui/Button';
 import { Num } from '@/ui/Num';
 import { Pill } from '@/ui/Pill';
 import { Text } from '@/ui/Text';
+import { WidestWord } from '@/ui/WidestWord';
 
 import { OfferActions, OfferPanel, useOfferDraft } from './OfferPanel';
 import { useDriverStrings } from './strings';
@@ -43,6 +44,8 @@ export function RequestDetailsScreen({ id }: { id: string }) {
   const remaining = useCountdown(request?.expiresAt, () => {});
   const offer = offers.data?.find((o) => o.requestId === id);
   const draft = useOfferDraft(id, request);
+  // The widest word of the title: with large text the fare moves under it.
+  const [titleWord, setTitleWord] = useState(0);
 
   // An accepted offer, or any job (our other offers are withdrawn when we get
   // one), moves the driver on to the job.
@@ -91,6 +94,7 @@ export function RequestDetailsScreen({ id }: { id: string }) {
     );
   }
 
+  const title = `${requestStrings.vehicleOptions[request.vehicleType]} · ${requestStrings.problemOptions[request.problemType]}`;
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
@@ -108,11 +112,8 @@ export function RequestDetailsScreen({ id }: { id: string }) {
           children: (
             <View style={{ gap: theme.space[4] }}>
               <View style={styles.header}>
-                <View style={styles.headerText}>
-                  <Text variant="title">
-                    {requestStrings.vehicleOptions[request.vehicleType]} ·{' '}
-                    {requestStrings.problemOptions[request.problemType]}
-                  </Text>
+                <View style={[styles.headerText, { minWidth: titleWord }]}>
+                  <Text variant="title">{title}</Text>
                   <Text tone="muted">{t.towDistance(request.distanceM)}</Text>
                   <RatingBadge rating={request.customer?.rating} />
                 </View>
@@ -123,6 +124,7 @@ export function RequestDetailsScreen({ id }: { id: string }) {
                   <Num size="display" value={request.proposedFare} unit="TND" />
                 </View>
               </View>
+              <WidestWord words={title.split(/\s+/)} variant="title" onWidth={setTitleWord} />
               <Text variant="caption" tone="muted">
                 {t.fareRange(request.minFare, request.maxFare)}
               </Text>
@@ -178,9 +180,9 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   wide: { alignSelf: 'stretch', gap: 12 },
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
   headerText: { flex: 1, gap: 2 },
-  fare: { alignItems: 'flex-end' },
+  fare: { alignItems: 'flex-end', marginStart: 'auto' },
   route: { borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 14, gap: 12 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   marker: { width: 12, height: 12 },

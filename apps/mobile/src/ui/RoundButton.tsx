@@ -41,7 +41,8 @@ export function RoundButton({
       style={({ pressed }) => ({
         minWidth: size,
         height: size,
-        paddingHorizontal: 1,
+        // A word ("Call") keeps clear of the sides; a glyph or an icon needs no room.
+        paddingHorizontal: tone === 'float' ? 1 : 8,
         borderRadius: size / 2,
         backgroundColor: fill,
         alignItems: 'center',

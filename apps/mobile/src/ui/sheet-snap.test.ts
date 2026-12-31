@@ -63,6 +63,13 @@ describe('availableHeight', () => {
     expect(CONTROLS_CLEARANCE).toBeGreaterThanOrEqual(12 + 48);
   });
 
+  it('stops below a top row that has grown past the usual one', () => {
+    const at = (topClearance: number) =>
+      availableHeight(844, { keyboardOverlap: 0, topInset: 0, topClearance });
+    expect(at(150)).toBe(694);
+    expect(at(30)).toBe(844 - CONTROLS_CLEARANCE);
+  });
+
   it('shrinks with the keyboard and never goes negative', () => {
     expect(availableHeight(844, { keyboardOverlap: 300, topInset: 0 })).toBe(
       844 - 300 - CONTROLS_CLEARANCE,

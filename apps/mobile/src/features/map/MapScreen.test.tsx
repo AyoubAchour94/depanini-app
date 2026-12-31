@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { env } from '@/config/env';
@@ -83,6 +83,27 @@ describe('MapScreen', () => {
     expect(screen.getByText('Menu')).toBeOnTheScreen();
     expect(screen.getByText('Where to?')).toBeOnTheScreen();
     expect(screen.getByText('Request a tow')).toBeOnTheScreen();
+  });
+
+  it('keeps the sheet under a status pill that large text has made taller', async () => {
+    env.mapboxAccessToken = 'pk.test';
+    await renderScreen({
+      pill: <Text>Live</Text>,
+      sheet: { children: null, snapPoints: ['full'] },
+    });
+    const layout = (testID: string, height: number) =>
+      fireEvent(screen.getByTestId(testID), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 360, height } },
+      });
+
+    await act(async () => {
+      layout('map-sheet', 640);
+      layout('map-top-row', 120);
+    });
+
+    // 12 above the row, the row, and 8 under it.
+    const style = [screen.getByTestId('map-sheet-panel').props.style].flat(Infinity);
+    expect(Object.assign({}, ...style).height).toBe(640 - 140);
   });
 
   it('still draws children over the map', async () => {

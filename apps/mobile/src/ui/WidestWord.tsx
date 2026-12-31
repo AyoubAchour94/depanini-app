@@ -32,5 +32,13 @@ export function WidestWord({ words, variant, onWidth }: WidestWordProps) {
 }
 
 const styles = StyleSheet.create({
-  hidden: { position: 'absolute', top: 0, start: 0, opacity: 0, alignItems: 'flex-start' },
+  hidden: {
+    position: 'absolute',
+    top: 0,
+    start: 0,
+    opacity: 0,
+    // On web also out of reach of find-in-page, selection and copying.
+    visibility: 'hidden',
+    alignItems: 'flex-start',
+  },
 });

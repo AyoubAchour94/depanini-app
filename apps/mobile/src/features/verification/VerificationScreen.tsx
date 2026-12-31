@@ -19,6 +19,7 @@ import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { Pill } from '@/ui/Pill';
 import { Text } from '@/ui/Text';
+import { WidestWord } from '@/ui/WidestWord';
 
 import { type PickResult, pickPdf, pickPhoto } from './pickers';
 import { type createVerificationStrings, useVerificationStrings } from './strings';
@@ -39,6 +40,8 @@ export function VerificationScreen() {
   const remove = useDeleteDocument();
   const submit = useSubmitVerification();
   const [problem, setProblem] = useState<Problem | null>(null);
+  // The widest word of the document names: with large text a tag moves under its name.
+  const [nameWord, setNameWord] = useState(0);
 
   if (!verification.data) {
     return (
@@ -98,6 +101,11 @@ export function VerificationScreen() {
             </Text>
           </View>
         ) : null}
+        <WidestWord
+          words={DOCUMENT_KINDS.flatMap((kind) => t.kindLabels[kind].split(/\s+/))}
+          variant="heading"
+          onWidth={setNameWord}
+        />
         {DOCUMENT_KINDS.map((kind) => {
           const pages = documents.filter((document) => document.kind === kind);
           const label = t.kindLabels[kind];
@@ -115,7 +123,7 @@ export function VerificationScreen() {
               ]}
             >
               <View style={styles.kindHead}>
-                <Text variant="heading" style={styles.fill}>
+                <Text variant="heading" style={[styles.fill, { minWidth: nameWord }]}>
                   {label}
                 </Text>
                 <Pill
@@ -133,7 +141,7 @@ export function VerificationScreen() {
               </View>
               {pages.map((page) => (
                 <View key={page.id} style={[styles.page, editable ? styles.removable : null]}>
-                  <Text tone="muted" style={styles.fill}>
+                  <Text tone="muted" style={styles.pageText}>
                     {t.pageLine(
                       page.page,
                       page.contentType === 'application/pdf' ? t.pdf : t.photo,
@@ -141,24 +149,26 @@ export function VerificationScreen() {
                     )}
                   </Text>
                   {editable ? (
-                    <Button
-                      kind="link"
-                      linkTone="danger"
-                      title={t.removePage(page.page)}
-                      accessibilityLabel={t.forKind(t.removePage(page.page), label)}
-                      disabled={busy}
-                      onPress={() => {
-                        setProblem(null);
-                        remove.mutate(page.id, {
-                          onError: (error) =>
-                            setProblem(
-                              error instanceof ApiError && error.status === 409
-                                ? 'locked'
-                                : 'removeFailed',
-                            ),
-                        });
-                      }}
-                    />
+                    <View style={styles.remove}>
+                      <Button
+                        kind="link"
+                        linkTone="danger"
+                        title={t.removePage(page.page)}
+                        accessibilityLabel={t.forKind(t.removePage(page.page), label)}
+                        disabled={busy}
+                        onPress={() => {
+                          setProblem(null);
+                          remove.mutate(page.id, {
+                            onError: (error) =>
+                              setProblem(
+                                error instanceof ApiError && error.status === 409
+                                  ? 'locked'
+                                  : 'removeFailed',
+                              ),
+                          });
+                        }}
+                      />
+                    </View>
                   ) : null}
                 </View>
               ))}
@@ -287,9 +297,20 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   centered: { textAlign: 'center' },
   card: {},
-  kindHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  page: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  kindHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+  page: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    columnGap: 12,
+    rowGap: 12,
+  },
+  // Never squeezed to a word a line: "Remove page" moves under it instead.
+  pageText: { flex: 1, minWidth: '40%' },
+  remove: { flexShrink: 1, maxWidth: '100%', marginStart: 'auto' },
   // Keeps the 44px target of "Remove page" inside its row, clear of the next one.
-  removable: { minHeight: 44 },
+  // Centred also when it wraps: a wrapping row otherwise packs its lines at the top.
+  removable: { minHeight: 44, alignContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap' },
 });

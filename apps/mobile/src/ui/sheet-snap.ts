@@ -51,12 +51,17 @@ export function keyboardOverlap(keyboardTop: number, containerBottom: number): n
  */
 export const CONTROLS_CLEARANCE = 12 + 48 + 8;
 
-/** Height the sheet may grow to. */
+/** Height the sheet may grow to, under a top row that may be taller than usual (large text). */
 export function availableHeight(
   containerHeight: number,
-  { keyboardOverlap: overlap, topInset }: { keyboardOverlap: number; topInset: number },
+  {
+    keyboardOverlap: overlap,
+    topInset,
+    topClearance = 0,
+  }: { keyboardOverlap: number; topInset: number; topClearance?: number },
 ): number {
-  return Math.max(0, containerHeight - overlap - topInset - CONTROLS_CLEARANCE);
+  const clearance = Math.max(CONTROLS_CLEARANCE, topClearance);
+  return Math.max(0, containerHeight - overlap - topInset - clearance);
 }
 
 /** A release velocity older than this (ms since the last move) is stale: the pointer was resting. */

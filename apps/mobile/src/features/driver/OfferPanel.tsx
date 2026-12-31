@@ -8,10 +8,11 @@ import { useSendOffer, useWithdrawOffer } from '@/api/driver';
 import { formatRemaining, useCountdown } from '@/features/request/countdown';
 import { clampFare } from '@/features/request/fare';
 import { useTheme } from '@/theme/theme';
-import { Button } from '@/ui/Button';
+import { BUTTON_SIDES, Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { FareStepper } from '@/ui/FareStepper';
 import { Text } from '@/ui/Text';
+import { WidestWord } from '@/ui/WidestWord';
 
 import { useDriverStrings } from './strings';
 
@@ -93,24 +94,31 @@ export function OfferActions({
   draft: OfferDraft;
 }) {
   const t = useDriverStrings();
+  // The widest word of each title: with large text the buttons grow to hold theirs.
+  const [offerWord, setOfferWord] = useState(0);
+  const [acceptWord, setAcceptWord] = useState(0);
   if (!request || offer?.status === 'pending') return null;
   const { fare, send } = draft;
+  const offerTitle = t.offerFor(fare);
+  const acceptTitle = t.accept(request.proposedFare);
   return (
     <View style={styles.actions}>
-      <View style={styles.secondary}>
+      <WidestWord words={offerTitle.split(/\s+/)} variant="buttonBig" onWidth={setOfferWord} />
+      <WidestWord words={acceptTitle.split(/\s+/)} variant="buttonBig" onWidth={setAcceptWord} />
+      <View style={[styles.secondary, { minWidth: offerWord + BUTTON_SIDES }]}>
         <Button
           kind="secondary"
           size="big"
-          title={t.offerFor(fare)}
+          title={offerTitle}
           loading={send.isPending}
           disabled={fare === request.proposedFare}
           onPress={() => send.mutate(fare)}
         />
       </View>
-      <View style={styles.primary}>
+      <View style={[styles.primary, { minWidth: acceptWord + BUTTON_SIDES }]}>
         <Button
           size="big"
-          title={t.accept(request.proposedFare)}
+          title={acceptTitle}
           loading={send.isPending}
           onPress={() => send.mutate(request.proposedFare)}
         />
@@ -197,7 +205,7 @@ const styles = StyleSheet.create({
   stack: { gap: 10 },
   card: { borderRadius: 14, padding: 16, gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  actions: { flexDirection: 'row', gap: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   secondary: { flex: 1 },
   primary: { flex: 2 },
 });

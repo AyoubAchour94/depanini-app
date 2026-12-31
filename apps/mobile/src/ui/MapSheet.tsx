@@ -53,6 +53,8 @@ interface MapSheetProps {
   onIndexChange?: (index: number) => void;
   /** When it changes the content scrolls back to the top, at any snap point (the content was replaced by something else). */
   scrollResetKey?: string;
+  /** Space under the top inset to leave free, when the controls row needs more than usual. */
+  topClearance?: number;
   testID?: string;
 }
 
@@ -80,6 +82,7 @@ export function MapSheet({
   index: controlledIndex,
   onIndexChange,
   scrollResetKey,
+  topClearance,
   testID = 'map-sheet',
 }: MapSheetProps) {
   const { t: tr } = useTranslation();
@@ -96,6 +99,7 @@ export function MapSheet({
   const available = availableHeight(containerHeight, {
     keyboardOverlap: overlap,
     topInset: insets.top,
+    topClearance,
   });
   const minHeight = HANDLE_AREA + footerHeight;
   const heights = useMemo(

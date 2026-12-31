@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useContext } from 'react';
+import { type ComponentProps, type ReactNode, useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
@@ -11,6 +11,9 @@ import { Text } from '@/ui/Text';
 import { CenterPin } from './CenterPin';
 import type { TunisMapProps } from './map-props';
 import { TunisMap } from './TunisMap';
+
+/** The height of a floating control, which the top row has at normal text size. */
+const CONTROL_HEIGHT = 48;
 
 type MapOptions = Partial<Omit<TunisMapProps, 'accessToken'>>;
 
@@ -50,12 +53,22 @@ export function MapScreen({
   const insets = useContext(SafeAreaInsetsContext);
   const hasTopRow = topStart || pill || topEnd;
   const showPin = centerPin ?? !mapOptions.markers?.length;
+  // With large text the status pill or the banner grows: the sheet stops under it,
+  // and the map's own logo and attribution move down with it.
+  const [rowHeight, setRowHeight] = useState(0);
+  const extra = rowHeight - CONTROL_HEIGHT;
+  const ornamentOffset =
+    extra > 0 ? Math.max(extra, mapOptions.ornamentOffset ?? 0) : mapOptions.ornamentOffset;
 
   return (
     <View style={styles.fill}>
       {env.mapboxAccessToken ? (
         <>
-          <TunisMap accessToken={env.mapboxAccessToken} {...mapOptions} />
+          <TunisMap
+            accessToken={env.mapboxAccessToken}
+            {...mapOptions}
+            ornamentOffset={ornamentOffset}
+          />
           {showPin ? <CenterPin /> : null}
         </>
       ) : (
@@ -69,7 +82,12 @@ export function MapScreen({
         pointerEvents="box-none"
       >
         {hasTopRow ? (
-          <View style={[styles.row, { gap: t.space[3] }]} pointerEvents="box-none">
+          <View
+            testID="map-top-row"
+            onLayout={(e) => setRowHeight(e.nativeEvent.layout.height)}
+            style={[styles.row, { gap: t.space[3] }]}
+            pointerEvents="box-none"
+          >
             {topStart}
             <View style={styles.pill} pointerEvents="box-none">
               {pill}
@@ -78,7 +96,12 @@ export function MapScreen({
           </View>
         ) : null}
       </View>
-      {sheet ? <MapSheet {...sheet} /> : null}
+      {sheet ? (
+        <MapSheet
+          {...sheet}
+          topClearance={hasTopRow ? t.space[3] + rowHeight + t.space[2] : undefined}
+        />
+      ) : null}
       {children}
     </View>
   );

@@ -9,7 +9,7 @@ import { RatingBadge } from '@/features/trip/RatingBadge';
 import { useTranslation } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Avatar } from '@/ui/Avatar';
-import { Button } from '@/ui/Button';
+import { BUTTON_SIDES, Button } from '@/ui/Button';
 import { Divider } from '@/ui/Divider';
 import { Num } from '@/ui/Num';
 import { Pill } from '@/ui/Pill';
@@ -28,7 +28,6 @@ import { truckTypeLabel } from './truck';
  */
 export function OffersList({ request, focused }: { request: TowRequest; focused: boolean }) {
   const t = useRequestStrings();
-  const { t: tr } = useTranslation();
   const theme = useTheme();
   const offers = useOffers(request.id, { poll: focused });
   const accept = useAcceptOffer();
@@ -74,40 +73,12 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
         return (
           <View key={offer.id} style={{ gap: theme.space[3] }}>
             {i > 0 ? <Divider /> : null}
-            <View style={styles.row}>
-              <Avatar name={offer.driver.fullName} size={48} />
-              <View style={styles.who}>
-                <View style={styles.nameRow}>
-                  <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
-                    {offer.driver.fullName}
-                  </Text>
-                  {matches ? <Pill tone="success" label={t.yourFare} /> : null}
-                  {higher ? <Pill tone="warning" label={t.offerHigher} /> : null}
-                </View>
-                <View style={styles.meta}>
-                  {offer.driver.rating ? (
-                    <>
-                      <RatingBadge rating={offer.driver.rating} />
-                      <Text tone="muted"> · </Text>
-                    </>
-                  ) : null}
-                  <Text tone="muted">{truckTypeLabel(tr, offer.driver.truckType)}</Text>
-                </View>
-              </View>
-              <View style={styles.price}>
-                <Num
-                  size="small"
-                  value={offer.fare}
-                  unit="TND"
-                  tone={higher ? 'warning' : 'text'}
-                />
-                <Text variant="caption" tone="muted">
-                  {t.offerEta(offer.etaMin)}
-                </Text>
-              </View>
-            </View>
+            <OfferSummary offer={offer} matches={matches} higher={higher} />
             <View style={styles.actions}>
-              <View style={[styles.decline, { minWidth: declineWord + BUTTON_PADDING }]}>
+              <View
+                testID="offer-decline"
+                style={[styles.decline, { minWidth: declineWord + BUTTON_SIDES }]}
+              >
                 <Button
                   kind="secondary"
                   title={t.decline}
@@ -115,7 +86,10 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
                   onPress={() => decline.mutate(offer.id)}
                 />
               </View>
-              <View style={[styles.accept, { minWidth: acceptWord + BUTTON_PADDING }]}>
+              <View
+                testID="offer-accept"
+                style={[styles.accept, { minWidth: acceptWord + BUTTON_SIDES }]}
+              >
                 <Button title={t.accept} disabled={busy} onPress={() => void onAccept(offer)} />
               </View>
             </View>
@@ -126,8 +100,58 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
   );
 }
 
-/** What a `Button` keeps clear at its two sides, together. */
-const BUTTON_PADDING = 40;
+/** Who offers (rating and truck), the fare and how far away. */
+function OfferSummary({
+  offer,
+  matches,
+  higher,
+}: {
+  offer: CustomerOffer;
+  matches: boolean;
+  higher: boolean;
+}) {
+  const t = useRequestStrings();
+  const { t: tr } = useTranslation();
+  // The widest word of the name and truck: with large text the price moves under them.
+  const [word, setWord] = useState(0);
+  const truck = truckTypeLabel(tr, offer.driver.truckType);
+  return (
+    <View>
+      <View style={styles.row}>
+        <Avatar name={offer.driver.fullName} size={48} />
+        <View style={[styles.who, { minWidth: word }]}>
+          <View style={styles.nameRow}>
+            <Text variant="bodyStrong" style={styles.name}>
+              {offer.driver.fullName}
+            </Text>
+            {matches ? <Pill tone="success" label={t.yourFare} /> : null}
+            {higher ? <Pill tone="warning" label={t.offerHigher} /> : null}
+          </View>
+          <View style={styles.meta}>
+            {offer.driver.rating ? (
+              <>
+                <RatingBadge rating={offer.driver.rating} />
+                <Text tone="muted"> · </Text>
+              </>
+            ) : null}
+            <Text tone="muted">{truck}</Text>
+          </View>
+        </View>
+        <View style={styles.price}>
+          <Num size="small" value={offer.fare} unit="TND" tone={higher ? 'warning' : 'text'} />
+          <Text variant="caption" tone="muted">
+            {t.offerEta(offer.etaMin)}
+          </Text>
+        </View>
+      </View>
+      <WidestWord
+        words={`${offer.driver.fullName} ${truck}`.split(/\s+/)}
+        variant="bodyStrong"
+        onWidth={setWord}
+      />
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   header: {
@@ -137,12 +161,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: { flexShrink: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   who: { flex: 1, gap: 2 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   name: { flexShrink: 1 },
   meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  price: { alignItems: 'flex-end', gap: 2 },
+  price: { alignItems: 'flex-end', marginStart: 'auto', gap: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   decline: { flex: 1 },
   accept: { flex: 2 },

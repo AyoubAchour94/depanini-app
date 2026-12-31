@@ -290,7 +290,7 @@ describe('ActiveRequestScreen', () => {
     expect(await screen.findByText('Driver assigned')).toBeOnTheScreen();
     expect(screen.getByText('Ali Ben Salah')).toBeOnTheScreen();
     expect(screen.getByText('Wheel-lift')).toBeOnTheScreen();
-    expect(screen.getByText('123 TU 4567')).toBeOnTheScreen();
+    expect(screen.getByText('\u2066123 TU 4567\u2069')).toBeOnTheScreen();
     expect(screen.queryByText(/216/)).toBeNull();
     expect(screen.getAllByText('75 TND').length).toBeGreaterThan(0);
     expect(screen.queryByText(/Expires in/)).toBeNull();

@@ -13,6 +13,7 @@ import { Card } from '@/ui/Card';
 import { Divider } from '@/ui/Divider';
 import { Num } from '@/ui/Num';
 import { Text } from '@/ui/Text';
+import { WidestWord } from '@/ui/WidestWord';
 
 import { formatTnd } from './money';
 import { RateTripCard, type RatingSide } from './RateTripCard';
@@ -151,22 +152,35 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
   );
 }
 
-/** A label and its value on one line; the label stays right before the value in the tree. */
+/** A label and its value, on one line while they fit; the label stays right before the value in the tree. */
 function Field({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  // The widest word of the value: with large text it moves under its label rather than sticking out.
+  const [word, setWord] = useState(0);
+  const variant = strong ? 'heading' : 'bodyStrong';
   return (
-    <View style={styles.field}>
-      <Text tone="muted">{label}</Text>
-      <Text variant={strong ? 'heading' : 'bodyStrong'} style={styles.value}>
-        {value}
-      </Text>
+    <View>
+      <View style={styles.field}>
+        <Text tone="muted">{label}</Text>
+        <View style={[styles.value, { minWidth: word }]}>
+          <Text variant={variant}>{value}</Text>
+        </View>
+      </View>
+      <WidestWord words={value.split(/\s+/)} variant={variant} onWidth={setWord} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  // With large text the second part moves under the first rather than being squeezed.
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    columnGap: 8,
+  },
   time: { fontVariant: ['tabular-nums'] },
-  field: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 16 },
-  value: { flexShrink: 1 },
+  field: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16 },
+  value: { flex: 1, alignItems: 'flex-end' },
 });

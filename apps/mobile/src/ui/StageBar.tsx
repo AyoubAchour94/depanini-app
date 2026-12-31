@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useTheme } from '@/theme/theme';
 
 import { Text } from './Text';
+import { WidestWord } from './WidestWord';
 
 interface StageBarProps {
   /** Stage labels in order: ["Heading", "Arrived", "Loaded", "Done"]. */
@@ -15,11 +17,22 @@ interface StageBarProps {
   captions?: readonly string[];
 }
 
-/** A segmented progress bar with a label under each segment. */
+/**
+ * A segmented progress bar with a label under each segment. With large text the
+ * segments move onto more rows rather than breaking a label's word.
+ */
 export function StageBar({ stages, current, progress = 0, captions }: StageBarProps) {
   const t = useTheme();
+  const [rowWidth, setRowWidth] = useState(0);
+  const [wordWidth, setWordWidth] = useState(0);
+  const share = (perRow: number) => Math.floor((rowWidth - GAP * (perRow - 1)) / perRow);
+  // All in one row, else half of them, else two, else one.
+  const perRow =
+    [stages.length, Math.ceil(stages.length / 2), 2].find((n) => wordWidth <= share(n)) ?? 1;
+  const size = !rowWidth || perRow === stages.length ? styles.equal : { width: share(perRow) };
   return (
     <View
+      onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={stages[current]}
@@ -29,7 +42,7 @@ export function StageBar({ stages, current, progress = 0, captions }: StageBarPr
       {stages.map((stage, i) => {
         const fill = i < current ? 1 : i === current ? Math.min(Math.max(progress, 0), 1) : 0;
         return (
-          <View key={stage} style={styles.stage}>
+          <View key={stage} testID="stage" style={size}>
             <View style={[styles.track, { backgroundColor: t.color.track }]}>
               <View
                 style={{ width: `${fill * 100}%`, height: 5, backgroundColor: t.color.brandAccent }}
@@ -50,13 +63,20 @@ export function StageBar({ stages, current, progress = 0, captions }: StageBarPr
           </View>
         );
       })}
+      <WidestWord
+        words={stages.flatMap((stage) => stage.split(/\s+/))}
+        variant="micro"
+        onWidth={setWordWidth}
+      />
     </View>
   );
 }
 
+const GAP = 6;
+
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 6 },
-  stage: { flex: 1 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: 10 },
+  equal: { flex: 1 },
   track: { height: 5, borderRadius: 3, overflow: 'hidden' },
   label: { marginTop: 6 },
   caption: { marginTop: 2, fontVariant: ['tabular-nums'] },

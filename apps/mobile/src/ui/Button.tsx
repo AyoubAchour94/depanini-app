@@ -27,6 +27,8 @@ interface ButtonProps {
 }
 
 const HEIGHT: Record<ButtonSize, number> = { sm: 44, md: 56, big: 64 };
+/** What a `Button` keeps clear at its two sides, together. */
+export const BUTTON_SIDES = 40;
 const TEXT = { sm: 'buttonSmall', md: 'button', big: 'buttonBig' } as const;
 
 export function Button({
@@ -105,5 +107,5 @@ const styles = StyleSheet.create({
   title: { textAlign: 'center' },
   link: { textAlign: 'center' },
   // A 44px target around the 22px line; the margins leave the layout as it was.
-  linkTarget: { paddingVertical: 11, marginVertical: -11 },
+  linkTarget: { minWidth: 44, paddingVertical: 11, marginVertical: -11 },
 });

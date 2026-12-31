@@ -2,6 +2,7 @@ import type { TowRequest } from '@depanini/shared';
 import { Linking, StyleSheet, View } from 'react-native';
 
 import { formatPhone } from '@/features/account/phone';
+import { PlateText } from '@/features/profile/PlateText';
 import { useTranslation } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 import { Avatar } from '@/ui/Avatar';
@@ -29,9 +30,7 @@ export function AssignedDriver({ request }: { request: TowRequest }) {
       <View style={styles.row}>
         <Avatar name={driver.fullName} size={56} />
         <View style={styles.who}>
-          <Text variant="bodyStrong" numberOfLines={1}>
-            {driver.fullName}
-          </Text>
+          <Text variant="bodyStrong">{driver.fullName}</Text>
           <Text tone="muted">{truckTypeLabel(tr, driver.truckType)}</Text>
           {driver.plateNumber ? (
             <View
@@ -41,7 +40,7 @@ export function AssignedDriver({ request }: { request: TowRequest }) {
               ]}
             >
               <Text variant="label" style={{ color: theme.color.plate }}>
-                {driver.plateNumber}
+                <PlateText plate={driver.plateNumber} />
               </Text>
             </View>
           ) : null}
