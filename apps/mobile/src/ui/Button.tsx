@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 import { useTheme } from '@/theme/theme';
 
 import { Text } from './Text';
+import { useSettledPress } from './useSettledPress';
 
 export type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'link';
 export type ButtonSize = 'md' | 'sm' | 'big';
@@ -24,6 +25,11 @@ interface ButtonProps {
   disabled?: boolean;
   /** Read by screen readers (and tests) instead of the title, to tell apart buttons with the same title. */
   accessibilityLabel?: string;
+  /**
+   * What a press does, for a button that can turn up or change under the finger: presses
+   * are ignored for a moment after it appears or this changes (`useSettledPress`).
+   */
+  action?: string;
 }
 
 const HEIGHT: Record<ButtonSize, number> = { sm: 44, md: 56, big: 64 };
@@ -40,16 +46,18 @@ export function Button({
   loading,
   disabled,
   accessibilityLabel,
+  action,
 }: ButtonProps) {
   const t = useTheme();
   const inactive = disabled || loading;
+  const press = useSettledPress(onPress, action);
 
   if (kind === 'link') {
     return (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
-        onPress={onPress}
+        onPress={press}
         disabled={inactive}
         style={styles.linkTarget}
       >
@@ -73,7 +81,7 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: inactive, busy: loading }}
-      onPress={onPress}
+      onPress={press}
       disabled={inactive}
       style={({ pressed }) => [
         styles.base,

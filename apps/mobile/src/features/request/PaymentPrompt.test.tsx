@@ -4,7 +4,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 
 import { useActiveTowRequest } from '@/api/towRequests';
 import { applyRealtimeMessage } from '@/realtime/apply';
+import { pressSettled } from '@/test/pressSettled';
 import { createTestQueryClient } from '@/test/queryClient';
+import { SETTLE_MS } from '@/ui/useSettledPress';
 
 import { CompletedSummary } from './CompletedSummary';
 
@@ -89,7 +91,7 @@ describe('payment prompt', () => {
     await renderSummary();
     answer = completed('customer_confirmed');
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Yes, I paid' }));
+    await pressSettled(screen.getByRole('button', { name: 'Yes, I paid' }));
 
     expect(await screen.findByText('Payment confirmed')).toBeOnTheScreen();
     expect(calls).toEqual([{ path: `/tow-requests/${ID}/payment/confirm`, body: undefined }]);
@@ -137,7 +139,7 @@ describe('payment prompt', () => {
     answer = 409;
     active = completed('disputed');
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Yes, I paid' }));
+    await pressSettled(screen.getByRole('button', { name: 'Yes, I paid' }));
 
     expect(
       await screen.findByText('Problem reported. Our team will contact you.'),
@@ -151,10 +153,25 @@ describe('payment prompt', () => {
     await renderSummary();
     answer = 500;
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Yes, I paid' }));
+    await pressSettled(screen.getByRole('button', { name: 'Yes, I paid' }));
 
     expect(await screen.findByText('Could not send your answer. Try again.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Yes, I paid' })).toBeOnTheScreen();
+  });
+
+  // The summary replaces the trip by itself when the driver drops off.
+  it('does not take a tap on a "Yes, I paid" that has only just appeared', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    await renderSummary();
+    answer = completed('customer_confirmed');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, I paid' }));
+    expect(calls).toEqual([]);
+
+    clock.mockReturnValue(1_000_000 + SETTLE_MS);
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, I paid' }));
+    expect(await screen.findByText('Payment confirmed')).toBeOnTheScreen();
+    expect(calls).toHaveLength(1);
   });
 
   it('lets the customer press Done without answering', async () => {

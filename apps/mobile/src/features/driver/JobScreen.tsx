@@ -184,6 +184,8 @@ export function JobScreen() {
             <Button
               title={next ? t.nextStep[stage] : t.droppedOffCash(agreedFare)}
               size="big"
+              // The next step takes this one's place as soon as the server answers.
+              action={next ?? 'complete'}
               loading={advance.isPending || complete.isPending}
               disabled={busy}
               onPress={() => void onNext()}
