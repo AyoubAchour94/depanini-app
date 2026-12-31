@@ -17,6 +17,11 @@ export function initSentry(): boolean {
   });
 }
 
+/** Reports a failure the app handles by itself but the team should know about. */
+export function reportError(error: unknown): void {
+  if (env.sentryDsn) Sentry.captureException(error);
+}
+
 /** Wraps the root component so render errors and touches are reported (when started). */
 export function withSentry(Root: () => React.JSX.Element): () => React.JSX.Element {
   return Sentry.wrap(Root) as () => React.JSX.Element;

@@ -66,6 +66,8 @@ dev client profiles use **`development`**, so set them on both.
 | `EXPO_PUBLIC_API_URL`               | string | plain text | API base URL (the Cloud Run URL once deployed)                 |
 | `EXPO_PUBLIC_ENVIRONMENT`           | string | plain text | `dev`                                                          |
 | `EXPO_PUBLIC_SENTRY_DSN`            | string | plain text | optional: Sentry DSN; unset = error reporting off              |
+| `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`  | string | plain text | optional: web OAuth client ID (README §3); unset = no Google sign-in |
+| `EXPO_PUBLIC_APPLE_SIGN_IN`         | string | plain text | optional: `1` once Apple is set up (README §3); unset = no Apple or Google sign-in on iOS |
 | `RNMAPBOX_MAPS_DOWNLOAD_TOKEN`      | string | **secret** | Mapbox **secret** token (`sk....`) with `DOWNLOADS:READ`       |
 | `GOOGLE_SERVICES_JSON_USER`         | file   | sensitive  | user `google-services.json`                                    |
 | `GOOGLE_SERVICE_INFO_PLIST_USER`    | file   | sensitive  | user `GoogleService-Info.plist`                                |

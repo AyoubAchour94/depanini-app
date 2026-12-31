@@ -128,6 +128,65 @@ banner is shown. Same behavior as the Flutter version.
 In EAS builds the files come from EAS **file** environment variables instead
 (see CI.md).
 
+### Google sign-in
+
+"Continue with Google" shows on the sign-in and sign-up screens when
+`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is set, or when the Auth emulator is in use (which needs no
+Google setup). On iOS it also needs Sign in with Apple to be on (below): App Store guideline 4.8
+wants both or neither.
+To turn it on for a real Firebase project:
+
+1. Firebase console, Authentication, Sign-in method: enable **Google**. This creates the OAuth
+   clients.
+2. Project settings, each **Android** app: add the SHA-1 and SHA-256 fingerprints of every key
+   that signs it (`eas credentials`, the Play app signing key, and your debug keystore).
+   Without them Google fails with `DEVELOPER_ERROR` (code 10).
+3. Download the four native config files again (above) and update the EAS file variables. The iOS
+   files now contain `REVERSED_CLIENT_ID`, which `app.config.ts` registers as a URL scheme.
+4. Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` to the **Web client ID** shown in the Google provider's
+   settings (not the Android or iOS one), in `apps/mobile/.env` and in the EAS environments.
+5. Web only: add the site's domain under Authentication, Settings, Authorized domains.
+6. Make a new native build: the library has native code.
+
+Keep the default "Link accounts that use the same email". When someone with a password account
+continues with Google on the same address, they get **the same account**. If that email was never
+verified (the app doesn't ask for it), Firebase removes the password and ends the other sessions,
+because only Google proved who owns the address; "Forgot password?" is the way to set a new one.
+
+### Sign in with Apple
+
+"Continue with Apple" shows on iOS when `EXPO_PUBLIC_APPLE_SIGN_IN=1`, or when the Auth emulator is
+in use (which needs no Apple setup). On web it shows only with the emulator, for testing, and never
+on Android. Do these steps **before** setting the variable:
+
+1. Apple Developer, Identifiers: enable **Sign in with Apple** on both App IDs (`com.depanini.app`
+   and `com.depanini.driver`), one as the primary and the other grouped with it. `app.config.ts`
+   always asks for this capability, so an iOS build with an older provisioning profile fails to
+   sign: let `eas credentials` make new profiles.
+2. Identifiers: create a **Services ID**, enable Sign in with Apple on it with the primary App ID,
+   and add the return URL `https://<firebase project>.firebaseapp.com/__/auth/handler`.
+3. Keys: create a key with **Sign in with Apple** and download it (only possible once). Keep it out
+   of git.
+4. Firebase console, Authentication, Sign-in method: enable **Apple** with the Services ID, the
+   Team ID, the key ID and the key. Without the key sign-in still works on iOS, but the app can't
+   revoke its access when an account is deleted (below).
+5. Apple Developer, Services, Sign in with Apple for Email Communication: register
+   `noreply@<firebase project>.firebaseapp.com`, or Apple drops the emails that Firebase sends to
+   "Hide My Email" addresses.
+6. Set `EXPO_PUBLIC_APPLE_SIGN_IN=1` in the EAS environments and make a new native build: the
+   library has native code.
+
+- **Button**: Apple's own on iOS, which follows the phone's language, not the one chosen in the app.
+- **Name**: Apple gives it only at the first sign-in, and only if the person agrees. Firebase keeps
+  it as the display name and onboarding starts with it; without one, the person types it. To get it
+  again in a test, remove the app under Settings, your name, Sign in with Apple.
+- **Deleting an account** linked to Apple asks for Apple again, after the password when there is one,
+  then revokes the app's access at Apple (guideline 5.1.1(v)). If Apple gives no code or revoking
+  fails, the account is still deleted, because the person asked for that and can't fix the cause;
+  the failure goes to Sentry, when it is on. Where Apple isn't available (Android, or the switch is
+  off), the password or Google confirms, and the screen tells how to remove the app in the person's
+  Apple settings.
+
 ---
 
 ## 4. Running
@@ -160,6 +219,9 @@ Then point both sides at it (both lines are in the `.env.example` files):
   and `EXPO_PUBLIC_WEB_AUTH_EMULATOR_URL` (`http://localhost:9099`) in `apps/mobile/.env`.
 
 Remove those lines to use the real `depanini-dev` project.
+
+Only development bundles (`expo start`, `pnpm share`, development builds) use the emulator. A
+release build ignores the mobile variables, so setting one by mistake in EAS does nothing.
 
 ### End-to-end flow check
 
@@ -263,6 +325,21 @@ screen is on screen and tappable in every language and theme, on a small
 phone and with larger text, and that on the small phone no Account control
 overlaps, clips or breaks a word (`e2e/web/account-delete-link.spec.ts`; it
 deletes its own throwaway users through the API).
+
+The same measurements run on the driver profile form and verification, request
+details, the active request, the driver's job and "report a problem", in every
+language, on the small phone at normal and larger text
+(`e2e/web/large-text-screens.spec.ts`). It answers the API in the browser, so
+it needs only the two web apps and the Auth emulator, and `E2E_SHOTS_DIR`
+makes it write a screenshot of each screen.
+
+`e2e/web/google-sign-in.spec.ts` signs in through the emulator's own Google
+window: a new and a returning user, a password account with the same email, a
+closed, blocked or offline window, and the button in every language and theme.
+`e2e/web/apple-sign-in.spec.ts` does the same for Apple, with a "Hide My Email" address, and
+checks that closing the window or using another Apple Account deletes nothing, also for an account
+that has a password too, and deletes one where Apple isn't available. Both specs check that a
+refused account leaves no Firebase user behind.
 
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
 for each variant. `pnpm share both` provides that on the default ports
@@ -457,6 +534,11 @@ Already configured in `app.config.ts`:
 - **Firebase**: `@react-native-firebase/{app,auth,messaging}` plugins, and
   `expo-build-properties` with `useFrameworks: "dynamic"` on iOS (required by
   React Native Firebase's Swift Package Manager setup).
+- **Google sign-in**: the `@react-native-google-signin/google-signin` plugin, with the
+  variant's iOS URL scheme when its `GoogleService-Info.plist` has one (§3), and its iOS SDK
+  from Swift Package Manager like Firebase's.
+- **Sign in with Apple**: `ios.usesAppleSignIn` and the `expo-apple-authentication` plugin, which add
+  the capability to both variants (§3).
 - **Push**: the `expo-notifications` plugin (Android icon, tint = the variant's brand
   colour, default channel `default`).
 

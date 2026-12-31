@@ -58,7 +58,7 @@ export function Pill({ label, tone = 'neutral', icon, dot }: PillProps) {
   return (
     <View style={[styles.tag, { backgroundColor: bg, borderRadius: t.radius.xs }]}>
       {icon}
-      <Text variant="micro" style={{ color: fg }}>
+      <Text variant="micro" style={[styles.tagLabel, { color: fg }]}>
         {label}
       </Text>
     </View>
@@ -83,5 +83,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     alignSelf: 'flex-start',
+    // With large text a long tag takes two lines instead of covering what is beside it.
+    maxWidth: '100%',
   },
+  tagLabel: { flexShrink: 1 },
 });

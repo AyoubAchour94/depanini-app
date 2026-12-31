@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { enlargeText, layoutProblems, scrollTo } from './layout';
+
 // The Account screen of both apps. The delete-account link (a store
 // requirement, #187) is on screen next to the sign-out footer without
 // scrolling, never under it, and a click opens the deletion flow. In English,
@@ -77,32 +79,6 @@ async function api(token: string, method: string, path: string, body?: object) {
   expect(res.status, `${method} ${path}`).toBeLessThan(300);
 }
 
-/** Scrolls every scrolling area of the page to its top or its end. */
-const scrollTo = (page: Page, edge: 'top' | 'end') =>
-  page.evaluate((to) => {
-    for (const el of document.querySelectorAll('*')) {
-      if (/auto|scroll/.test(getComputedStyle(el).overflowY)) {
-        el.scrollTop = to === 'end' ? el.scrollHeight : 0;
-      }
-    }
-  }, edge);
-
-/** Enlarges every text on the page; React Native Web sizes text in px, so zooming is not enough. */
-const enlargeText = (page: Page, factor: number) =>
-  page.evaluate((by) => {
-    const texts = [...document.querySelectorAll<HTMLElement>('div, span')].filter((el) =>
-      [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE),
-    );
-    const sizes = texts.map((el) => {
-      const style = getComputedStyle(el);
-      return [parseFloat(style.fontSize), parseFloat(style.lineHeight)] as const;
-    });
-    texts.forEach((el, i) => {
-      el.style.fontSize = `${sizes[i]![0] * by}px`;
-      el.style.lineHeight = `${sizes[i]![1] * by}px`;
-    });
-  }, factor);
-
 /** The link is wholly on screen, uncovered, tappable, and below the sign-out button. */
 async function expectReachable(page: Page, link: Locator, signOut: Locator, where: string) {
   await expect(link, where).toBeInViewport({ ratio: 1 });
@@ -122,102 +98,36 @@ async function expectReachable(page: Page, link: Locator, signOut: Locator, wher
   expect(uncovered, `${where}: uncovered`).toBe(true);
 }
 
-/**
- * What is wrong with the layout of the Account screen, empty when nothing is:
- * every control at least 44px and tappable, no text outside its control or the
- * screen, no word broken across lines in a control, nothing on top of anything.
- */
-const layoutProblems = (signOut: Locator) =>
-  signOut.evaluate((button) => {
-    let screen = button.parentElement!;
-    while (!screen.querySelector('[role="radiogroup"]')) screen = screen.parentElement!;
-
-    const scrollerOf = (el: Element) => {
-      for (let up = el.parentElement; up; up = up.parentElement) {
-        if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
-      }
-      return null;
-    };
-    const overlap = (a: DOMRect, b: DOMRect) =>
-      Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
-      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
-    const inside = (inner: DOMRect, outer: DOMRect) =>
-      inner.left >= outer.left - 1 &&
-      inner.right <= outer.right + 1 &&
-      inner.top >= outer.top - 1 &&
-      inner.bottom <= outer.bottom + 1;
-    /** The boxes of a piece of a text node, one per line it is on. */
-    const rectsOf = (node: Node, start: number, end: number) => {
+/** Where the lines of the email on the Account card break, as the text on each side. */
+const emailBreaks = (page: Page, email: string) =>
+  page.evaluate((address) => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const breaks: string[] = [];
+    let found = false;
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text;
+      if (node.data.replaceAll('\u200B', '') !== address) continue;
+      found = true;
       const range = document.createRange();
-      range.setStart(node, start);
-      range.setEnd(node, end);
-      return [...range.getClientRects()].filter((r) => r.width > 0);
-    };
-    const textNodes = (el: Element) => {
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      const nodes: Text[] = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-      return nodes.filter((node) => node.data.trim());
-    };
-
-    const problems: string[] = [];
-    const controls = [
-      ...screen.querySelectorAll<HTMLElement>('[role="button"], [role="radio"], [role="link"]'),
-    ];
-    for (const control of controls) {
-      const name = control.textContent;
-      control.scrollIntoView({ block: 'center' });
-      const box = control.getBoundingClientRect();
-      if (box.width < 43.5 || box.height < 43.5) {
-        problems.push(`"${name}": ${box.width}x${box.height} is under 44px`);
-      }
-      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      if (!control.contains(hit)) problems.push(`"${name}": its centre is covered`);
-      for (const node of textNodes(control)) {
-        for (const word of node.data.matchAll(/\S+/g)) {
-          const rects = rectsOf(node, word.index, word.index + word[0].length);
-          if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
-            problems.push(`"${name}": the word "${word[0]}" is broken`);
+      let top: number | undefined;
+      let before = '';
+      for (let i = 0; i < node.data.length; i += 1) {
+        if (node.data[i] === '\u200B') continue;
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const y = range.getBoundingClientRect().top;
+        if (top !== undefined && y > top + 2) {
+          // Fine before "@" or "." and after "-"; anywhere else is inside a word.
+          if (!'@.'.includes(node.data[i]!) && !before.endsWith('-')) {
+            breaks.push(`${before}|${node.data.slice(i)}`);
           }
         }
-        if (!rectsOf(node, 0, node.length).every((r) => inside(r, box))) {
-          problems.push(`"${name}": its text sticks out`);
-        }
+        top = y;
+        before += node.data[i];
       }
     }
-
-    // Overlaps, among what scrolls together (the pinned footer has no scroller).
-    // Glyph boxes can be taller than their line (Arabic fonts), so top and bottom are the element's.
-    const texts = textNodes(screen).map((node) => {
-      const el = node.parentElement!;
-      const { top, bottom } = el.getBoundingClientRect();
-      const rects = rectsOf(node, 0, node.length).map((r) => {
-        const y = Math.max(r.top, top);
-        return new DOMRect(r.x, y, r.width, Math.min(r.bottom, bottom) - y);
-      });
-      return { name: node.data, el, rects };
-    });
-    for (const [i, a] of controls.entries()) {
-      for (const b of controls.slice(i + 1)) {
-        if (scrollerOf(a) !== scrollerOf(b)) continue;
-        if (overlap(a.getBoundingClientRect(), b.getBoundingClientRect())) {
-          problems.push(`"${a.textContent}" overlaps "${b.textContent}"`);
-        }
-      }
-    }
-    for (const [i, a] of texts.entries()) {
-      if (a.rects.some((r) => r.left < -0.5 || r.right > window.innerWidth + 0.5)) {
-        problems.push(`"${a.name}" runs off the screen`);
-      }
-      for (const b of texts.slice(i + 1)) {
-        if (scrollerOf(a.el) !== scrollerOf(b.el)) continue;
-        if (a.rects.some((r) => b.rects.some((other) => overlap(r, other)))) {
-          problems.push(`text "${a.name}" overlaps "${b.name}"`);
-        }
-      }
-    }
-    return problems;
-  });
+    return found ? breaks : ['the email is not on the screen'];
+  }, email);
 
 /** A real click at the link's centre (no scrolling into view) opens the deletion screen; then back. */
 async function expectOpensDeletion(page: Page, link: Locator, confirm: string) {
@@ -276,7 +186,7 @@ for (const { app, url, profilePath, profile } of APPS) {
 
         // The small phone (still the viewport here), at normal and then larger text.
         await expect
-          .poll(() => layoutProblems(signOut), { message: `${app} ${code} normal text` })
+          .poll(() => layoutProblems(page), { message: `${app} ${code} normal text` })
           .toEqual([]);
         await enlargeText(page, LARGE_TEXT);
         for (const edge of ['top', 'end'] as const) {
@@ -284,7 +194,10 @@ for (const { app, url, profilePath, profile } of APPS) {
           await expectReachable(page, link, signOut, `${app} ${code} large text, ${edge}`);
         }
         await expect
-          .poll(() => layoutProblems(signOut), { message: `${app} ${code} large text` })
+          .poll(() => layoutProblems(page), { message: `${app} ${code} large text` })
+          .toEqual([]);
+        await expect
+          .poll(() => emailBreaks(page, email), { message: `${app} ${code} email, large text` })
           .toEqual([]);
         if (process.env.E2E_SHOTS_DIR) {
           for (const edge of ['top', 'end'] as const) {

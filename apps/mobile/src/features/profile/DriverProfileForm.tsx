@@ -5,6 +5,7 @@ import {
   type TruckType,
 } from '@depanini/shared';
 import { type ReactNode, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { useSaveDriverProfile } from '@/api/me';
 import { AuthLayout, type AuthLayoutProps } from '@/features/auth/AuthLayout';
@@ -22,6 +23,8 @@ const personalSchema = driverProfileInputSchema.pick({ fullName: true, phone: tr
 interface DriverProfileFormProps {
   /** The saved profile, when editing one. */
   initial?: DriverProfile;
+  /** The name to start with when there is no profile yet. */
+  suggestedName?: string;
   /**
    * `onboarding` asks for personal details, then truck details, on two steps;
    * `edit` shows every field at once.
@@ -37,13 +40,14 @@ interface DriverProfileFormProps {
 /** Name, phone, truck type and plate, checked with the same schema the API uses. */
 export function DriverProfileForm({
   initial,
+  suggestedName = '',
   mode,
   onSaved,
   layout,
   footer,
 }: DriverProfileFormProps) {
   const { t } = useTranslation();
-  const [fullName, setFullName] = useState(initial?.fullName ?? '');
+  const [fullName, setFullName] = useState(initial?.fullName ?? suggestedName);
   const [phone, setPhone] = useState(initial?.phone ?? '');
   const [truckType, setTruckType] = useState<TruckType | undefined>(initial?.truckType);
   const [plateNumber, setPlateNumber] = useState(initial?.plateNumber ?? '');
@@ -84,7 +88,9 @@ export function DriverProfileForm({
         <Button size="big" title={t('profile:next')} onPress={next} />
       )}
       {mode === 'onboarding' && step === 'truck' ? (
-        <Button kind="link" title={t('profile:back')} onPress={() => setStep('personal')} />
+        <View style={styles.back}>
+          <Button kind="link" title={t('profile:back')} onPress={() => setStep('personal')} />
+        </View>
       ) : null}
       {footer}
     </>
@@ -131,3 +137,8 @@ export function DriverProfileForm({
     </AuthLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  // Room for two 44px link targets, "Back" and "Sign out", one above the other.
+  back: { marginBottom: 6 },
+});

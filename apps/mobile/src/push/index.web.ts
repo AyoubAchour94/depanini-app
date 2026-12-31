@@ -11,6 +11,10 @@ export function setPushUser(uid: string | null): void {
   void uid;
 }
 
+export function setPushAccount(accountId: string | null | undefined): void {
+  void accountId;
+}
+
 export async function registerForPush(options?: { prompt?: boolean }): Promise<void> {
   void options;
 }

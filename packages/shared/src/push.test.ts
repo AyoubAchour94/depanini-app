@@ -4,6 +4,7 @@ import { deviceInputSchema, devicePlatformSchema, PUSH_KINDS, pushDataSchema } f
 
 const requestId = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 const offerId = '7b0c8f2e-5d1a-4c3b-9e6f-2a1b3c4d5e6f';
+const recipientId = '3e8f1d6a-2b4c-4d5e-8f70-91a2b3c4d5e6';
 
 describe('devicePlatformSchema', () => {
   it('accepts ios and android only', () => {
@@ -71,6 +72,22 @@ describe('pushDataSchema', () => {
       offerId,
     );
     expect(pushDataSchema.parse({ kind: 'offer_received', requestId }).offerId).toBeUndefined();
+  });
+
+  it('carries an optional recipient id', () => {
+    const data = { kind: 'offer_received', requestId, recipientId };
+    expect(pushDataSchema.parse(data)).toEqual(data);
+    // An API from before the field sends none.
+    expect(pushDataSchema.parse({ kind: 'offer_received', requestId }).recipientId).toBeUndefined();
+    // Only an opaque id: nothing that names a person.
+    for (const bad of ['amira@example.com', '+21698123456', 'Amira', '']) {
+      expect(pushDataSchema.safeParse({ ...data, recipientId: bad }).success).toBe(false);
+    }
+  });
+
+  it('drops fields it does not know, so an older app still reads newer data', () => {
+    const data = { kind: 'trip_stage', requestId };
+    expect(pushDataSchema.parse({ ...data, addedLater: 'x' })).toEqual(data);
   });
 
   it('rejects an unknown kind, a bad id or a missing request id', () => {

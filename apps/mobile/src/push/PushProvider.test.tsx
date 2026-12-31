@@ -1,7 +1,7 @@
 import type { PushData } from '@depanini/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react-native';
-import { router } from 'expo-router';
+import { router, useSegments } from 'expo-router';
 
 import { JOB_KEY, NEARBY_KEY } from '@/api/driver';
 import { useMe } from '@/api/me';
@@ -9,12 +9,17 @@ import { useAuth } from '@/auth/AuthProvider';
 import { createTestQueryClient } from '@/test/queryClient';
 import { variant } from '@/variant/variant';
 
-import { registerForPush, setPushUser, subscribePushTaps, watchPushToken } from '.';
+import { registerForPush, setPushAccount, setPushUser, subscribePushTaps, watchPushToken } from '.';
 import { PushProvider } from './PushProvider';
 
-jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { navigate: jest.fn() },
+  // The screen the person is on; [] is home.
+  useSegments: jest.fn(() => []),
+}));
 jest.mock('.', () => ({
   registerForPush: jest.fn(async () => {}),
+  setPushAccount: jest.fn(),
   setPushUser: jest.fn(),
   subscribePushTaps: jest.fn(() => jest.fn()),
   watchPushToken: jest.fn(() => jest.fn()),
@@ -34,7 +39,8 @@ const navigate = jest.mocked(router.navigate);
 const mutableVariant = variant as { isDriverApp: boolean };
 
 const signedIn = { status: 'signed-in', user: { uid: 'u1', email: null } } as const;
-const profiled = { data: { customerProfile: {}, driverProfile: {} } } as never;
+const accountId = '3e8f1d6a-2b4c-4d5e-8f70-91a2b3c4d5e6';
+const profiled = { data: { id: accountId, customerProfile: {}, driverProfile: {} } } as never;
 const noAccount = { data: undefined } as never;
 
 /** Mounts the provider; `tap` is what the app sees when a notification is tapped. */
@@ -68,6 +74,21 @@ describe('registration', () => {
     expect(setPushUser).toHaveBeenCalledWith('u1');
     expect(watchPushToken).toHaveBeenCalled();
     expect(registerForPush).toHaveBeenCalledWith({ prompt: false });
+  });
+
+  it('tells the push module which account is here: unknown until it loads, null when nobody', async () => {
+    mockedMe.mockReturnValue(noAccount);
+    const { rerender } = await mount();
+    expect(setPushAccount).toHaveBeenLastCalledWith(undefined);
+
+    mockedMe.mockReturnValue(profiled);
+    await rerender();
+    expect(setPushAccount).toHaveBeenLastCalledWith(accountId);
+
+    mockedAuth.mockReturnValue({ status: 'signed-out' });
+    mockedMe.mockReturnValue(noAccount);
+    await rerender();
+    expect(setPushAccount).toHaveBeenLastCalledWith(null);
   });
 
   it('does not register before the account exists on the API', async () => {
@@ -122,6 +143,18 @@ describe('tap routing', () => {
     await rerender();
 
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('waits for the router to leave the screens in front of the app', async () => {
+    jest.mocked(useSegments).mockReturnValue(['loading-account'] as never);
+    const { tap, rerender } = await mount();
+
+    await tap({ kind: 'offer_received', requestId });
+    expect(navigate).not.toHaveBeenCalled();
+
+    jest.mocked(useSegments).mockReturnValue([] as never);
+    await rerender();
+    expect(navigate).toHaveBeenCalledWith('/request/active');
   });
 
   it('ignores a kind the app has no screen for', async () => {

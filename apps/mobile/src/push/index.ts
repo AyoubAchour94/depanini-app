@@ -8,6 +8,8 @@ import { Platform } from 'react-native';
 import { deleteDevice, putDevice } from '@/api/devices';
 import { variant } from '@/variant/variant';
 
+import { isForAnotherAccount } from './routing';
+
 /**
  * Push notifications on a phone. `index.web.ts` has the same exports as
  * no-ops, so the web build never loads `expo-notifications`.
@@ -21,6 +23,8 @@ const UNREGISTER_TIMEOUT_MS = 3_000;
 
 // Who is signed in, set by <PushProvider>. Everything below acts for this user.
 let currentUid: string | null = null;
+// Their Depanini account; see `setPushAccount`.
+let currentAccountId: string | null | undefined;
 // The token the API has for each user, so an unchanged token is not sent again.
 const registered = new Map<string, string>();
 // Users already asked for permission in this run: ask once, not at every trigger.
@@ -31,13 +35,17 @@ const routed = new Set<string>();
 /** Call once at startup: foreground behaviour and the Android channel. Never asks for permission. */
 export function configurePush(): void {
   // In the foreground the realtime socket already updates the screen: list only, no banner.
+  // Not even listed when it is for another account.
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: false,
-      shouldShowList: true,
-      shouldPlaySound: false,
-      shouldSetBadge: false,
-    }),
+    handleNotification: async ({ request }) => {
+      const data = readPushData(request);
+      return {
+        shouldShowBanner: false,
+        shouldShowList: !(data && isForAnotherAccount(data, currentAccountId)),
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      };
+    },
   });
   if (Platform.OS === 'android') {
     // Must exist before the first push arrives (and before the permission prompt on Android 13+).
@@ -51,6 +59,14 @@ export function configurePush(): void {
 /** Tells this module who is signed in (null when nobody). */
 export function setPushUser(uid: string | null): void {
   currentUid = uid;
+}
+
+/**
+ * Tells this module the signed-in account's Depanini id, which pushes name as their recipient:
+ * null when nobody is signed in, undefined while it is still loading.
+ */
+export function setPushAccount(accountId: string | null | undefined): void {
+  currentAccountId = accountId;
 }
 
 /**
@@ -134,16 +150,34 @@ export function watchPushToken(): () => void {
 export function subscribePushTaps(onTap: (data: PushData) => void): () => void {
   const handle = (response: Notifications.NotificationResponse | null) => {
     if (!response) return;
-    const { identifier } = response.notification.request;
-    if (routed.has(identifier)) return;
-    const parsed = pushDataSchema.safeParse(response.notification.request.content.data);
-    if (!parsed.success) return;
-    routed.add(identifier);
-    onTap(parsed.data);
+    const { date, request } = response.notification;
+    // Not the identifier alone: on iOS it is the collapse id, which later pushes repeat.
+    const delivery = `${request.identifier} ${date}`;
+    if (routed.has(delivery)) return;
+    const data = readPushData(request);
+    if (!data) return;
+    routed.add(delivery);
+    onTap(data);
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(handle);
   handle(Notifications.getLastNotificationResponse());
   return () => subscription.remove();
+}
+
+/**
+ * The data of a push, or undefined when it has none the app understands. On iOS,
+ * `expo-notifications` fills `content.data` of a remote push only from a `body` key, while FCM
+ * puts the data at the top level of the APNs payload, which is `trigger.payload` (`docs/push.md`).
+ * The schema drops the keys there that are not ours (`aps`, `gcm.*`, `google.*`).
+ */
+function readPushData({
+  content,
+  trigger,
+}: Notifications.NotificationRequest): PushData | undefined {
+  const fromContent = pushDataSchema.safeParse(content.data);
+  if (fromContent.success) return fromContent.data;
+  if (Platform.OS !== 'ios' || !trigger || !('payload' in trigger)) return undefined;
+  return pushDataSchema.safeParse(trigger.payload).data;
 }
 
 async function currentToken(): Promise<string | null> {

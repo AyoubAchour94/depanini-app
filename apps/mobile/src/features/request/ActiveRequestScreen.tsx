@@ -218,7 +218,9 @@ export function ActiveRequestScreen() {
               router.push('/request/fare');
             }}
           />
-          <Button kind="link" title={t.backHome} onPress={goHome} />
+          <View style={styles.backHome}>
+            <Button kind="link" title={t.backHome} onPress={goHome} />
+          </View>
         </>
       }
     >
@@ -252,5 +254,7 @@ function CancelAction({ onPress, disabled }: { onPress: () => void; disabled: bo
 
 const styles = StyleSheet.create({
   message: { textAlign: 'center' },
+  // Keeps the link's 44px target off the button above it.
+  backHome: { marginTop: 4 },
   cancel: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
 });

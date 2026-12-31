@@ -46,6 +46,34 @@ jest.mock('@react-native-firebase/auth', () => ({
   getIdToken: jest.fn(),
 }));
 
+// Google sign-in has native code only; tests that care override these.
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: {
+    configure: jest.fn(),
+    hasPlayServices: jest.fn(async () => true),
+    hasPreviousSignIn: jest.fn(() => false),
+    signIn: jest.fn(async () => ({ type: 'cancelled', data: null })),
+    signOut: jest.fn(async () => null),
+  },
+  statusCodes: { PLAY_SERVICES_NOT_AVAILABLE: 'PLAY_SERVICES_NOT_AVAILABLE' },
+}));
+
+// Sign in with Apple has native code only. The stand-in button has the text iOS gives it.
+jest.mock('expo-apple-authentication', () => {
+  const { createElement } = jest.requireActual('react');
+  const { Pressable, Text } = jest.requireActual('react-native');
+  return {
+    ...jest.requireActual('expo-apple-authentication/build/AppleAuthentication.types'),
+    AppleAuthenticationButton: (props: object) =>
+      createElement(
+        Pressable,
+        { accessibilityRole: 'button', testID: 'apple-button', ...props },
+        createElement(Text, null, 'Continue with Apple'),
+      ),
+    signInAsync: jest.fn(),
+  };
+});
+
 // In-memory storage; tests that care reset it with `AsyncStorage.clear()`.
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),

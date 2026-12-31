@@ -10,7 +10,11 @@
     "keep": "Keep my account",
     "passwordPlaceholder": "Enter your password to confirm",
     "failed": "Could not delete your account. Check your connection and try again.",
-    "wrongPassword": "Password is incorrect."
+    "wrongPassword": "Password is incorrect.",
+    "confirmWithGoogle": "You'll choose your Google account again to confirm.",
+    "confirmWithApple": "You'll confirm with your Apple Account.",
+    "confirmWithAppleToo": "Then you'll confirm with your Apple Account.",
+    "appleAccessStays": "Depanini will stay in the list of apps of your Apple Account. To remove it on an iPhone or iPad, open Settings, tap your name, then Sign in with Apple, choose Depanini and tap Delete. Without one, sign in at account.apple.com and go to Sign-In & Security, then Sign in with Apple."
   },
   "title": "Account",
   "profileTitle": "Profile",
