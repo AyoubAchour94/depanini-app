@@ -1,12 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '@/api/client';
 import { apiErrorText } from '@/api/errorText';
 import { deleteAccount } from '@/api/me';
 import { useAuth } from '@/auth/AuthProvider';
-import type { AppleConfirmation, Confirmation } from '@/auth/auth-user';
+import type { AppleConfirmation, AuthUser, Confirmation } from '@/auth/auth-user';
 import { authErrorCode, authErrorMessage, providerErrorMessage } from '@/auth/errors';
 import {
   currentUid,
@@ -26,7 +26,8 @@ import { confirmDestructive } from '@/ui/confirmDestructive';
 import { Text } from '@/ui/Text';
 import { TextField } from '@/ui/TextField';
 
-const DELETE_ACCOUNT = ['delete-account'];
+/** The deletion itself, after the confirmations. Per account: one that hangs must not hold up another. */
+const deletionKey = (uid: string | undefined) => ['delete-account', uid];
 
 /** The error of one confirmation, kept with its name so the message can fit it. */
 class ConfirmationError extends Error {
@@ -44,8 +45,9 @@ class ConfirmationError extends Error {
  * means Firebase will accept the user deletion that follows: it refuses one after an
  * old sign-in (`auth/requires-recent-login`), which would otherwise leave a sign-in
  * without an account. Nothing is deleted until every confirmation has succeeded. An account
- * that has nothing to confirm with is asked a second time instead. If someone else is
- * signed in by the time that is answered, nothing of theirs is deleted. Once
+ * that has nothing to confirm with is asked a second time instead. Only the account that
+ * was signed in at the press is deleted, and leaving the screen before the deletion starts
+ * calls it off. Once
  * the Firebase user is gone, the auth listener reports a sign-out and the router
  * returns to sign-in.
  */
@@ -61,48 +63,54 @@ export function DeleteAccountScreen() {
   useEffect(() => {
     if (needsProvider) prepareConfirmation();
   }, [needsProvider]);
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
+
+  const deletion = useMutation({
+    mutationKey: deletionKey(user?.uid),
+    mutationFn: eraseAccount,
+    // Offline, fail with a message: it must not wait and then run long after the confirmation.
+    networkMode: 'always',
+  });
+  // Also true for one started on an earlier screen.
+  const deleting = useIsMutating({ mutationKey: deletionKey(user?.uid) }) > 0;
+
+  const started = useRef(false);
   const remove = useMutation({
-    mutationKey: DELETE_ACCOUNT,
-    mutationFn: async () => {
-      if (confirmWith.length === 0 && !(await askAgain())) return 'cancelled';
+    // The account comes with the press: while this waits, the screen can get another one.
+    mutationFn: async (account: AuthUser) => {
+      const ways = account.confirmWith ?? ['password'];
+      if (currentUid() !== account.uid) return 'cancelled';
+      if (ways.length === 0 && !(await askAgain())) return 'cancelled';
       let appleCode: string | undefined;
-      for (const confirmation of confirmWith) {
+      for (const confirmation of ways) {
         const result = await confirm(confirmation, password);
         if (result.result === 'cancelled') return 'cancelled';
         appleCode ??= result.authorizationCode;
       }
-      if (currentUid() !== user?.uid) return 'cancelled';
-      // The API can't delete Firebase users, so the app does it after.
-      await deleteAccount();
-      if (currentUid() !== user?.uid) {
-        // The account is gone, but its sign-in is left, and only its own session could delete it.
-        reportError(new Error('The session changed while an account was being deleted'));
-        return 'cancelled';
-      }
-      // Only now that it can't be undone, and while there is still a session to do it with.
-      if (confirmWith.includes('apple')) await revokeAppleAccess(appleCode);
-      try {
-        await deleteCurrentUser();
-      } catch (error) {
-        // Without a way to confirm, trying again can't help. The account is gone, so end the
-        // session and let the team know about the sign-in that is left.
-        if (confirmWith.length > 0 || authErrorCode(error) !== 'auth/requires-recent-login') {
-          throw error;
-        }
-        reportError(error);
-        await signOut();
-      }
-      return 'deleted';
+      if (left.current || currentUid() !== account.uid) return 'cancelled';
+      return deletion.mutateAsync({ account, appleCode });
     },
     // Drop the deleted account's cached API data.
     onSuccess: (outcome) => {
       if (outcome === 'deleted') queryClient.clear();
     },
+    onSettled: () => {
+      started.current = false;
+    },
   });
 
-  /** Checks the cache, not `isPending`: a second press can come before the next render. */
+  /** Checks a ref and the cache, not the rendered state: a second press can come before the next render. */
   const start = () => {
-    if (queryClient.isMutating({ mutationKey: DELETE_ACCOUNT }) === 0) remove.mutate();
+    if (!user || started.current) return;
+    if (queryClient.isMutating({ mutationKey: deletionKey(user.uid) }) > 0) return;
+    started.current = true;
+    remove.mutate(user);
   };
 
   return (
@@ -116,8 +124,10 @@ export function DeleteAccountScreen() {
             size="big"
             kind="danger"
             title={t('account:delete.confirm')}
+            // The title gives way to a spinner while a deletion runs.
+            accessibilityLabel={t('account:delete.confirm')}
             onPress={start}
-            loading={remove.isPending}
+            loading={remove.isPending || deleting}
             disabled={needsPassword && !password}
           />
           <Button kind="link" title={t('account:delete.keep')} onPress={() => router.back()} />
@@ -146,6 +156,52 @@ export function DeleteAccountScreen() {
       {user?.appleAccessStays ? <Text>{t('account:delete.appleAccessStays')}</Text> : null}
     </AuthLayout>
   );
+}
+
+/**
+ * Deletes the confirmed account. The session can change during each step, so it is checked right
+ * before each one that acts on whoever is signed in.
+ */
+async function eraseAccount({
+  account,
+  appleCode,
+}: {
+  account: AuthUser;
+  appleCode: string | undefined;
+}): Promise<'deleted' | 'cancelled'> {
+  const confirmWith = account.confirmWith ?? ['password'];
+  if (currentUid() !== account.uid) return 'cancelled';
+  // The API can't delete Firebase users, so the app does it after.
+  await deleteAccount();
+  if (currentUid() !== account.uid) return leftBehind();
+  if (confirmWith.includes('apple')) {
+    // Only now that it can't be undone, and while there is still a session to do it with.
+    await revokeAppleAccess(appleCode);
+    if (currentUid() !== account.uid) return leftBehind();
+  }
+  try {
+    await deleteCurrentUser();
+  } catch (error) {
+    // Without a way to confirm, trying again can't help. The account is gone, so end the
+    // session and let the team know about the sign-in that is left.
+    if (confirmWith.length > 0 || authErrorCode(error) !== 'auth/requires-recent-login') {
+      throw error;
+    }
+    reportError(error);
+    if (currentUid() !== account.uid) return 'cancelled';
+    await signOut();
+  }
+  return 'deleted';
+}
+
+/**
+ * The account is gone, but its Firebase sign-in is left: only its own session could delete that. If
+ * the session changed before Apple was reached, the app's Apple access isn't revoked either, and the
+ * person can only end it in their Apple settings.
+ */
+function leftBehind(): 'cancelled' {
+  reportError(new Error('The session changed while an account was being deleted'));
+  return 'cancelled';
 }
 
 function askAgain(): Promise<boolean> {

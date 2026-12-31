@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { Alert, Text } from 'react-native';
@@ -769,6 +770,154 @@ describe('root navigation', () => {
           expect(reportError).toHaveBeenCalledWith(old);
           expect(firebaseAuth.signOut).toHaveBeenCalledTimes(1);
         });
+      });
+    });
+
+    describe('when it is pressed twice, or the account changes on the way', () => {
+      const button = () => screen.getByRole('button', { name: 'Delete my account' });
+      const other: AuthUser = { uid: 'u2', email: 'other@example.com', confirmWith: ['google'] };
+      const changed = 'The session changed while an account was being deleted';
+      /** A step that waits for the test: `finish` ends it. */
+      function hold<T>(step: { mockImplementationOnce(run: () => Promise<T>): unknown }) {
+        const held = { finish: (_value: T) => {} };
+        step.mockImplementationOnce(() => new Promise<T>((resolve) => (held.finish = resolve)));
+        return held;
+      }
+      const holdDelete = () => hold<Response>(jest.mocked(fetch));
+      const deleted = () => new Response(null, { status: 204 });
+      /** Leaves the screen and opens a new one. */
+      async function reopen() {
+        await fireEvent.press(screen.getByRole('button', { name: 'Keep my account' }));
+        expect(await screen.findByText('Home')).toBeOnTheScreen();
+        await act(async () => router.push('/delete-account'));
+        expect(await screen.findByText('Delete your account?')).toBeOnTheScreen();
+      }
+
+      beforeEach(() => {
+        jest.mocked(firebaseAuth.reauthenticateWithGoogle).mockClear();
+        jest.mocked(firebaseAuth.reauthenticateWithApple).mockClear();
+        jest.mocked(firebaseAuth.revokeAppleAccess).mockClear();
+        jest.mocked(firebaseAuth.signOut).mockClear();
+        jest.mocked(reportError).mockClear();
+      });
+
+      it.each([
+        ['password', () => firebaseAuth.reauthenticate],
+        ['google', () => firebaseAuth.reauthenticateWithGoogle],
+        ['apple', () => firebaseAuth.reauthenticateWithApple],
+      ] as const)('two presses at once confirm with %s and delete once', async (kind, confirm) => {
+        await openDeleteAccount({ confirmWith: [kind] });
+        if (kind === 'password') {
+          await fireEvent.changeText(screen.getByLabelText('Password'), 'secret1');
+        }
+        const { onClick } = button().props;
+        await act(async () => {
+          onClick({ stopPropagation: () => {} });
+          onClick({ stopPropagation: () => {} });
+        });
+        expect(await screen.findByText('Sign in to continue.')).toBeOnTheScreen();
+        expect(confirm()).toHaveBeenCalledTimes(1);
+        expect(requestsWith('DELETE')).toHaveLength(1);
+      });
+
+      it('deletes nothing when someone else signs in while Google confirms', async () => {
+        const google = hold(jest.mocked(firebaseAuth.reauthenticateWithGoogle));
+        await openDeleteAccount({ confirmWith: ['google'] });
+        await fireEvent.press(button());
+        await emitSession(other);
+        await act(async () => google.finish('done'));
+
+        expect(requestsWith('DELETE')).toHaveLength(0);
+        expect(firebaseAuth.deleteCurrentUser).not.toHaveBeenCalled();
+      });
+
+      it("keeps someone else's sign-in when they signed in while Apple access was ended", async () => {
+        const apple = hold(jest.mocked(firebaseAuth.revokeAppleAccess));
+        await openDeleteAccount({ confirmWith: ['apple'] });
+        await fireEvent.press(button());
+        await waitFor(() => expect(firebaseAuth.revokeAppleAccess).toHaveBeenCalledTimes(1));
+        await emitSession(null);
+        await emitSession(other);
+        await act(async () => apple.finish());
+
+        expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ message: changed }));
+        expect(firebaseAuth.deleteCurrentUser).not.toHaveBeenCalled();
+      });
+
+      it('does not sign someone else out when Firebase refuses the deletion', async () => {
+        jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+          buttons!.find(({ text }) => text === 'Delete my account')!.onPress!();
+        });
+        jest.mocked(firebaseAuth.deleteCurrentUser).mockImplementationOnce(async () => {
+          mockEmitUser(other);
+          throw Object.assign(new Error(), { code: 'auth/requires-recent-login' });
+        });
+        await openDeleteAccount({ confirmWith: [] });
+        await fireEvent.press(button());
+
+        await waitFor(() => expect(reportError).toHaveBeenCalledTimes(1));
+        expect(firebaseAuth.signOut).not.toHaveBeenCalled();
+      });
+
+      it('asks nothing of a later account when it was pressed offline', async () => {
+        await openDeleteAccount({ confirmWith: ['google'] });
+        await act(async () => onlineManager.setOnline(false));
+        try {
+          await fireEvent.press(button());
+          await emitSession(other);
+        } finally {
+          await act(async () => onlineManager.setOnline(true));
+        }
+        expect(await screen.findByText('Home')).toBeOnTheScreen();
+
+        expect(firebaseAuth.reauthenticateWithGoogle).not.toHaveBeenCalled();
+        expect(requestsWith('DELETE')).toHaveLength(0);
+      });
+
+      it('can be used again on a new screen when a confirmation never ended', async () => {
+        const google = hold(jest.mocked(firebaseAuth.reauthenticateWithGoogle));
+        await openDeleteAccount({ confirmWith: ['google'] });
+        await fireEvent.press(button());
+        await reopen();
+        // The first one ends after all: they left that screen, so it no longer counts.
+        await act(async () => google.finish('done'));
+        expect(requestsWith('DELETE')).toHaveLength(0);
+
+        await fireEvent.press(button());
+        expect(await screen.findByText('Sign in to continue.')).toBeOnTheScreen();
+        expect(firebaseAuth.reauthenticateWithGoogle).toHaveBeenCalledTimes(2);
+        expect(requestsWith('DELETE')).toHaveLength(1);
+      });
+
+      it('shows on a new screen that a deletion is still running, and starts no second one', async () => {
+        await openDeleteAccount({ confirmWith: ['google'] });
+        const request = holdDelete();
+        await fireEvent.press(button());
+        await waitFor(() => expect(requestsWith('DELETE')).toHaveLength(1));
+        await reopen();
+        expect(button()).toBeBusy();
+        expect(button()).toBeDisabled();
+        await fireEvent.press(button());
+        expect(firebaseAuth.reauthenticateWithGoogle).toHaveBeenCalledTimes(1);
+
+        await act(async () => request.finish(deleted()));
+        expect(await screen.findByText('Sign in to continue.')).toBeOnTheScreen();
+        expect(requestsWith('DELETE')).toHaveLength(1);
+      });
+
+      it("does not hold up someone else's deletion", async () => {
+        await openDeleteAccount({ confirmWith: ['google'] });
+        holdDelete();
+        await fireEvent.press(button());
+        await waitFor(() => expect(requestsWith('DELETE')).toHaveLength(1));
+        await emitSession(null);
+        await emitSession(other);
+        expect(await screen.findByText('Home')).toBeOnTheScreen();
+        await act(async () => router.push('/delete-account'));
+
+        await fireEvent.press(await screen.findByRole('button', { name: 'Delete my account' }));
+        expect(await screen.findByText('Sign in to continue.')).toBeOnTheScreen();
+        expect(requestsWith('DELETE')).toHaveLength(2);
       });
     });
 
