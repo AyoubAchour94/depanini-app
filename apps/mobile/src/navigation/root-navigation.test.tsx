@@ -29,11 +29,16 @@ jest.mock('@/firebase/firebase', () => ({
 
 // The auth listener is driven by the test through `mockEmitUser`.
 let mockEmitUser: (user: AuthUser | null) => void = () => {};
+let mockUid: string | undefined;
 jest.mock('@/auth/firebase-auth', () => ({
   subscribeToAuth: jest.fn((listener: (user: AuthUser | null) => void) => {
-    mockEmitUser = listener;
+    mockEmitUser = (user) => {
+      mockUid = user?.uid;
+      listener(user);
+    };
     return () => {};
   }),
+  currentUid: () => mockUid,
   signIn: jest.fn(async () => {}),
   signUp: jest.fn(async () => {}),
   sendPasswordReset: jest.fn(async () => {}),
@@ -700,6 +705,55 @@ describe('root navigation', () => {
           expect(await screen.findByText('Sign in to continue.')).toBeOnTheScreen();
           expect(requestsWith('DELETE')).toHaveLength(1);
           expect(firebaseAuth.deleteCurrentUser).toHaveBeenCalledTimes(1);
+        });
+
+        it('asks and deletes once when pressed twice in the same instant', async () => {
+          const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+          await openDeleteAccount({ confirmWith: [], appleAccessStays: true });
+          const { onClick } = screen.getByRole('button', { name: 'Delete my account' }).props;
+          // Both before the next render, which would disable the button.
+          await act(async () => {
+            onClick({ stopPropagation: () => {} });
+            onClick({ stopPropagation: () => {} });
+          });
+          await waitFor(() => expect(alert).toHaveBeenCalled());
+
+          const confirms = alert.mock.calls.map(
+            ([, , buttons]) => buttons!.find(({ text }) => text === 'Delete my account')!.onPress!,
+          );
+          await act(async () => confirms.forEach((confirm) => confirm()));
+          expect(await screen.findByText('Sign in to continue.')).toBeOnTheScreen();
+          expect(alert).toHaveBeenCalledTimes(1);
+          expect(requestsWith('DELETE')).toHaveLength(1);
+        });
+
+        it.each<[string, AuthUser | null]>([
+          ['someone else signed in', { uid: 'u2', email: 'other@example.com', confirmWith: [] }],
+          ['they signed out', null],
+        ])('deletes nothing when %s while the question was open', async (_name, now) => {
+          const question = await pressDelete();
+          await emitSession(now);
+          await act(async () => question.confirm());
+
+          expect(requestsWith('DELETE')).toHaveLength(0);
+          expect(firebaseAuth.deleteCurrentUser).not.toHaveBeenCalled();
+          expect(firebaseAuth.signOut).not.toHaveBeenCalled();
+        });
+
+        it("keeps someone else's sign-in when they signed in during the deletion", async () => {
+          const question = await pressDelete();
+          let answer!: (response: Response) => void;
+          jest
+            .mocked(fetch)
+            .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+          await act(async () => question.confirm());
+          await waitFor(() => expect(requestsWith('DELETE')).toHaveLength(1));
+          await emitSession({ uid: 'u2', email: 'other@example.com', confirmWith: [] });
+          await act(async () => answer(new Response(null, { status: 204 })));
+
+          await waitFor(() => expect(reportError).toHaveBeenCalledTimes(1));
+          expect(firebaseAuth.deleteCurrentUser).not.toHaveBeenCalled();
+          expect(firebaseAuth.signOut).not.toHaveBeenCalled();
         });
 
         it('deletes even when Firebase keeps its user', async () => {
