@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
 import { useTheme } from '@/theme/theme';
 
+import { wordsOf } from './lineBreaks';
 import { Text } from './Text';
+import { WidestWord } from './WidestWord';
 
 /** Where `value` sits between `min` and `max`, from 0 to 1 (0 when the range is empty). */
 export function rangeFraction(value: number, min: number, max: number): number {
@@ -36,6 +39,8 @@ export function RangeBar({ value, min, max, suggested, format, hint }: RangeBarP
   const { t: tr } = useTranslation();
   const t = useTheme();
   const at = rangeFraction(value, min, max);
+  // The hint needs room for its longest word; where the amounts leave less, the last one moves down.
+  const [hintWord, setHintWord] = useState(0);
   return (
     <View style={styles.wrap}>
       <View
@@ -87,18 +92,19 @@ export function RangeBar({ value, min, max, suggested, format, hint }: RangeBarP
         />
       </View>
       <View style={styles.labels}>
-        <Text variant="caption" tone="muted">
+        <Text variant="caption" tone="muted" style={styles.end}>
           {format(min)}
         </Text>
         {hint ? (
-          <Text variant="caption" tone="muted" style={styles.hint}>
+          <Text variant="caption" tone="muted" style={[styles.hint, { minWidth: hintWord }]}>
             {hint}
           </Text>
         ) : null}
-        <Text variant="caption" tone="muted">
+        <Text variant="caption" tone="muted" style={[styles.end, styles.last]}>
           {format(max)}
         </Text>
       </View>
+      {hint ? <WidestWord words={wordsOf(hint)} variant="caption" onWidth={setHintWord} /> : null}
     </View>
   );
 }
@@ -117,6 +123,9 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     marginStart: -THUMB / 2,
   },
-  labels: { flexDirection: 'row', justifyContent: 'space-between' },
-  hint: { textAlign: 'center' },
+  labels: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 },
+  // The amounts keep their line; the hint between them takes more lines.
+  end: { flexShrink: 0, maxWidth: '100%' },
+  last: { marginStart: 'auto' },
+  hint: { flexGrow: 1, flexShrink: 1, flexBasis: 0, textAlign: 'center' },
 });

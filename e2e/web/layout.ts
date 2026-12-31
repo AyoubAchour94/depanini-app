@@ -13,8 +13,8 @@ export const scrollTo = (page: Page, edge: 'top' | 'end') =>
 /** Enlarges every text on the page; React Native Web sizes text in px, so zooming is not enough. */
 export const enlargeText = (page: Page, factor: number) =>
   page.evaluate((by) => {
-    const texts = [...document.querySelectorAll<HTMLElement>('div, span')].filter((el) =>
-      [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE),
+    const texts = [...document.querySelectorAll<HTMLElement>('div, span, h1, h2, h3')].filter(
+      (el) => [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE),
     );
     const sizes = texts.map((el) => {
       const style = getComputedStyle(el);
@@ -33,7 +33,9 @@ export const enlargeText = (page: Page, factor: number) =>
  * across lines anywhere, or in a control wider than the room inside its padding (on
  * Android and iOS that breaks it) or within 4px of its sides, no text cut short,
  * no text out of the filled box it sits in, nothing on top of anything (the map
- * sheet included). Left out: screens kept
+ * sheet included), no price, plate or word and its "?" split over two lines, and
+ * room between a fare and its stepper buttons, and nothing cut off at the side of a
+ * box that clips it. Left out: screens kept
  * mounted but hidden, the map's own elements, and the back button of the web
  * navigation header (native apps draw their own).
  */
@@ -90,6 +92,10 @@ export const layoutProblems = (page: Page) =>
       return nodes.filter((node) => node.data.trim() && shown(node.parentElement!));
     };
 
+    // Undo any sideways scrolling: scrolling to a control that runs off (below, on an
+    // earlier look) would hide that it does.
+    for (const el of document.querySelectorAll('*')) if (el.scrollLeft) el.scrollLeft = 0;
+
     const problems: string[] = [];
     /** The nearest box around a text that is drawn (a fill or a border): a card, a tag, a pill. */
     const drawnBoxOf = (el: Element) => {
@@ -133,6 +139,69 @@ export const layoutProblems = (page: Page) =>
       }
     }
 
+    // What reads as one thing stays on one line: a price, the test plate, and a word
+    // with the punctuation French puts a space before.
+    const blocks = new Map<Element, Text[]>();
+    for (const node of textNodes(document.body)) {
+      let block: Element = node.parentElement!;
+      while (/^inline/.test(getComputedStyle(block).display)) block = block.parentElement!;
+      blocks.set(block, [...(blocks.get(block) ?? []), node]);
+    }
+    for (const nodes of blocks.values()) {
+      const whole = nodes.map((node) => node.data).join('');
+      for (const unit of whole.matchAll(/\d[\d.,]*\s+TND|123\s+TU\s+4567|\S+\s+[?!:;»]/g)) {
+        let start = 0;
+        const rects = nodes.flatMap((node) => {
+          const from = Math.max(unit.index - start, 0);
+          const to = Math.min(unit.index + unit[0].length - start, node.length);
+          start += node.length;
+          // Word by word: the space a line ends on has a box of its own.
+          return from < to
+            ? [...node.data.slice(from, to).matchAll(/\S+/g)].flatMap((word) =>
+                rectsOf(node, from + word.index, from + word.index + word[0].length),
+              )
+            : [];
+        });
+        // On one line the parts' middles are level, whatever their sizes. (Their boxes
+        // can't be compared: glyph boxes of neighbouring lines overlap.)
+        const middles = rects.map((r) => r.top + r.height / 2);
+        const tallest = Math.max(...rects.map((r) => r.height));
+        if (Math.max(...middles) - Math.min(...middles) > tallest / 2) {
+          problems.push(`"${unit[0]}" is split across lines`);
+        }
+      }
+    }
+    // A box that clips or scrolls cuts off what runs past its sides.
+    for (const node of textNodes(document.body)) {
+      const words = [...node.data.matchAll(/\S+/g)];
+      for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
+        if (getComputedStyle(up).overflowX === 'visible') continue;
+        const box = up.getBoundingClientRect();
+        const cutOff = words.some((w) =>
+          linesOf(node, w.index, w[0].length).some(
+            (r) => r.left < box.left - 1 || r.right > box.right + 1,
+          ),
+        );
+        if (cutOff) {
+          problems.push(`"${node.data}" is cut off at the side`);
+          break;
+        }
+      }
+    }
+    for (const amount of document.querySelectorAll('[data-testid="fare-amount"]')) {
+      if (!shown(amount)) continue;
+      const figure = textNodes(amount).flatMap((node) => linesOf(node));
+      for (const button of amount.parentElement!.querySelectorAll('[role="button"]')) {
+        const box = button.getBoundingClientRect();
+        const near = figure.some(
+          (r) =>
+            Math.max(box.left - r.right, r.left - box.right) < 6 &&
+            Math.max(box.top - r.bottom, r.top - box.bottom) < 6,
+        );
+        if (near) problems.push(`"${button.getAttribute('aria-label')}" touches the fare`);
+      }
+    }
+
     const controls = [
       ...document.querySelectorAll<HTMLElement>(
         '[role="button"], [role="radio"], [role="link"], [role="checkbox"]',
@@ -140,12 +209,14 @@ export const layoutProblems = (page: Page) =>
     ].filter(shown);
     for (const control of controls) {
       const name = control.textContent || control.getAttribute('aria-label');
+      // Before scrolling to it, which would also pull sideways a control that runs off.
+      const { left, right } = control.getBoundingClientRect();
       control.scrollIntoView({ block: 'center' });
       const box = control.getBoundingClientRect();
       if (box.width < 43.5 || box.height < 43.5) {
         problems.push(`"${name}": ${box.width}x${box.height} is under 44px`);
       }
-      if (box.left < -0.5 || box.right > window.innerWidth + 0.5) {
+      if (left < -0.5 || right > window.innerWidth + 0.5) {
         problems.push(`"${name}": runs off the screen`);
       }
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);

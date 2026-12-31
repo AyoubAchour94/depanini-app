@@ -1,5 +1,7 @@
 import { Alert, Platform } from 'react-native';
 
+import { keepTogether } from './lineBreaks';
+
 /** Asks a yes/no question about something destructive. Resolves true to go ahead. */
 export function confirmDestructive(
   title: string,
@@ -14,7 +16,8 @@ export function confirmDestructive(
   return new Promise((resolve) => {
     Alert.alert(
       title,
-      message,
+      // Only here: web copies a non-breaking space, and its dialog can be copied from.
+      keepTogether(message),
       [
         { text: keepLabel, style: 'cancel', onPress: () => resolve(false) },
         { text: goLabel, style: goStyle, onPress: () => resolve(true) },

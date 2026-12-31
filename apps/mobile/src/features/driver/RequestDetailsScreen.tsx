@@ -16,6 +16,7 @@ import { Num } from '@/ui/Num';
 import { Pill } from '@/ui/Pill';
 import { Text } from '@/ui/Text';
 import { WidestWord } from '@/ui/WidestWord';
+import { wordsOf } from '@/ui/lineBreaks';
 
 import { OfferActions, OfferPanel, useOfferDraft } from './OfferPanel';
 import { useDriverStrings } from './strings';
@@ -124,7 +125,7 @@ export function RequestDetailsScreen({ id }: { id: string }) {
                   <Num size="display" value={request.proposedFare} unit="TND" />
                 </View>
               </View>
-              <WidestWord words={title.split(/\s+/)} variant="title" onWidth={setTitleWord} />
+              <WidestWord words={wordsOf(title)} variant="title" onWidth={setTitleWord} />
               <Text variant="caption" tone="muted">
                 {t.fareRange(request.minFare, request.maxFare)}
               </Text>
@@ -181,7 +182,8 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   wide: { alignSelf: 'stretch', gap: 12 },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
-  headerText: { flex: 1, gap: 2 },
+  // Its share keeps the title from being squeezed into a column: a fare that leaves less moves under.
+  headerText: { flexGrow: 1, flexShrink: 1, flexBasis: '56%', gap: 2 },
   fare: { alignItems: 'flex-end', marginStart: 'auto' },
   route: { borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 14, gap: 12 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 12 },

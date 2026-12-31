@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { clampFare, FARE_LONG_STEP, FARE_STEP } from '@/features/request/fare';
@@ -5,6 +6,7 @@ import { useRequestStrings } from '@/features/request/strings';
 import { useTheme } from '@/theme/theme';
 
 import { Text } from './Text';
+import { WidestWord } from './WidestWord';
 
 interface FareStepperProps {
   fare: number;
@@ -13,29 +15,53 @@ interface FareStepperProps {
   onChange: (fare: number) => void;
 }
 
-/** A ± control for a fare in dinars: 1 per press, 5 on long press, clamped to `min`–`max`. */
+/**
+ * A ± control for a fare in dinars: 1 per press, 5 on long press, clamped to `min`–`max`.
+ * With large text the fare that does not fit between the two buttons moves above them.
+ */
 export function FareStepper({ fare, min, max, onChange }: FareStepperProps) {
   const t = useRequestStrings();
   const step = (delta: number) => onChange(clampFare(fare + delta, min, max));
+  const [rowWidth, setRowWidth] = useState(0);
+  const [fareWidth, setFareWidth] = useState(0);
+  const stacked = rowWidth > 0 && fareWidth + 2 * (BUTTON + GAP) > rowWidth;
+
+  const amount = (
+    <Text key="amount" variant="figure" accessibilityLiveRegion="polite" testID="fare-amount">
+      {t.fareAmount(fare)}
+    </Text>
+  );
+  const decrease = (
+    <StepButton
+      key="decrease"
+      label={t.decreaseFare}
+      symbol="−"
+      disabled={fare <= min}
+      onPress={() => step(-FARE_STEP)}
+      onLongPress={() => step(-FARE_LONG_STEP)}
+    />
+  );
+  const increase = (
+    <StepButton
+      key="increase"
+      label={t.increaseFare}
+      symbol="+"
+      disabled={fare >= max}
+      onPress={() => step(FARE_STEP)}
+      onLongPress={() => step(FARE_LONG_STEP)}
+    />
+  );
   return (
-    <View style={styles.stepper}>
-      <StepButton
-        label={t.decreaseFare}
-        symbol="−"
-        disabled={fare <= min}
-        onPress={() => step(-FARE_STEP)}
-        onLongPress={() => step(-FARE_LONG_STEP)}
-      />
-      <Text variant="figure" accessibilityLiveRegion="polite" testID="fare-amount">
-        {t.fareAmount(fare)}
-      </Text>
-      <StepButton
-        label={t.increaseFare}
-        symbol="+"
-        disabled={fare >= max}
-        onPress={() => step(FARE_STEP)}
-        onLongPress={() => step(FARE_LONG_STEP)}
-      />
+    <View testID="fare-stepper" onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
+      <WidestWord words={[t.fareAmount(fare)]} variant="figure" onWidth={setFareWidth} />
+      {stacked ? (
+        <View style={styles.stacked}>
+          {amount}
+          <View style={styles.buttons}>{[decrease, increase]}</View>
+        </View>
+      ) : (
+        <View style={styles.stepper}>{[decrease, amount, increase]}</View>
+      )}
     </View>
   );
 }
@@ -78,8 +104,19 @@ function StepButton({
   );
 }
 
+const BUTTON = 56;
+/** The least space between the fare and a button. */
+const GAP = 8;
+
 const styles = StyleSheet.create({
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepButton: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: GAP,
+  },
+  stacked: { alignItems: 'center', gap: GAP },
+  buttons: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch' },
+  stepButton: { width: BUTTON, height: BUTTON, alignItems: 'center', justifyContent: 'center' },
   stepSymbol: { fontSize: 28, lineHeight: 32 },
 });

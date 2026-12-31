@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Text as RNText } from 'react-native';
+import { Platform, Text as RNText } from 'react-native';
 
 import { i18n } from '@/i18n';
 import { buildTheme } from '@/theme/tokens';
@@ -130,6 +130,39 @@ describe('TextField', () => {
     await render(<TextField label="Phone" error="Too short" />);
     expect(screen.getByLabelText('Phone')).toBeOnTheScreen();
     expect(screen.getByText('Too short')).toBeOnTheScreen();
+  });
+
+  it('starts on the right in Arabic on web, where an empty input would read left to right', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    await act(() => i18n.changeLanguage('ar'));
+    try {
+      await render(<TextField label="Password" placeholder="أدخل" />);
+      expect(flat(screen.getByLabelText('Password').props.style).textAlign).toBe('right');
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+      jest.restoreAllMocks();
+    }
+  });
+});
+
+describe('a fare between its stepper buttons', () => {
+  const layout = (width: number) => ({ nativeEvent: { layout: { width } } });
+  /** The labels of the buttons and the fare, in the order they are drawn. */
+  const order = () =>
+    screen
+      .getAllByText(/^[−+]$|TND/)
+      .map((node) => String(node.props.children).replace('\u00a0', ' '));
+
+  it('moves above them once it does not fit', async () => {
+    await render(<FareStepper fare={85} min={68} max={255} onChange={jest.fn()} />);
+    // The hidden copy that measures the fare comes first.
+    const copy = screen.getAllByText('85 TND', { includeHiddenElements: true })[0]!;
+    await fireEvent(screen.getByTestId('fare-stepper'), 'layout', layout(320));
+    // 56 for each button and 8 to each side of the fare leave it 192.
+    await fireEvent(copy, 'layout', layout(192));
+    expect(order()).toEqual(['−', '85 TND', '+']);
+    await fireEvent(copy, 'layout', layout(193));
+    expect(order()).toEqual(['85 TND', '−', '+']);
   });
 });
 

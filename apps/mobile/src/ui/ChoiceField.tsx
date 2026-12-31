@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '@/theme/theme';
 
+import { wordsOf } from './lineBreaks';
 import { Text } from './Text';
 import { WidestWord } from './WidestWord';
 
@@ -108,7 +109,7 @@ export function ChoiceField<T extends string>({
         return (
           <WidestWord
             key={`${option.value} ${option.label} ${variant}`}
-            words={reflow ? [option.label] : option.label.split(/\s+/)}
+            words={reflow ? [option.label] : wordsOf(option.label)}
             variant={variant}
             onWidth={(width) => setWidths((current) => ({ ...current, [option.value]: width }))}
           />

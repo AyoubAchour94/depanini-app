@@ -11,6 +11,7 @@ import { Num } from '@/ui/Num';
 import { StageBar } from '@/ui/StageBar';
 import { Text } from '@/ui/Text';
 import { WidestWord } from '@/ui/WidestWord';
+import { wordsOf } from '@/ui/lineBreaks';
 
 import { useRequestStrings } from './strings';
 
@@ -68,7 +69,7 @@ export function TripStatus({ request }: { request: TowRequest }) {
           </View>
         ) : null}
       </View>
-      <WidestWord words={t.stageHeadline[stage].split(/\s+/)} variant="title" onWidth={setWord} />
+      <WidestWord words={wordsOf(t.stageHeadline[stage])} variant="title" onWidth={setWord} />
       <StageBar
         stages={[t.timeline.accepted, t.timeline.enRoute, t.timeline.arrived, t.timeline.towing]}
         current={STAGE_ORDER.indexOf(stage)}
