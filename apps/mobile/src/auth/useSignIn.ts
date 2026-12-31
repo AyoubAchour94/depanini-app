@@ -25,6 +25,8 @@ export function useSignIn<Method = void>(signIn: (method: Method) => Promise<unk
     busy,
     /** The method that runs now, or ran last. */
     method: mutation.variables,
+    /** When it started, 0 before the first: tells one refusal from the next with the same message. */
+    submittedAt: mutation.submittedAt,
     isPending: mutation.isPending,
     error: mutation.error,
   };

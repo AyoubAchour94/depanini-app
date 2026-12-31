@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { authErrorMessage } from '@/auth/errors';
+import { authErrorMessage, requireFilled } from '@/auth/errors';
 import { sendPasswordReset } from '@/auth/firebase-auth';
 import { useTranslation } from '@/i18n';
 import { Button } from '@/ui/Button';
@@ -15,7 +15,10 @@ export function ForgotPasswordScreen() {
   const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const submit = useMutation({
+    // Offline, fail with a message: waiting would send the link long after the press.
+    networkMode: 'always',
     mutationFn: async () => {
+      requireFilled({ email }); // Enter gets past the disabled button.
       try {
         await sendPasswordReset(email.trim());
       } catch (error) {
@@ -43,6 +46,7 @@ export function ForgotPasswordScreen() {
       title={t('auth:resetTitle')}
       subtitle={t('auth:resetSubtitle')}
       error={submit.isError ? authErrorMessage(submit.error) : undefined}
+      attempt={submit.submittedAt}
       action={
         <>
           <Button
