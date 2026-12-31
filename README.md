@@ -335,8 +335,9 @@ every language, on the small phone at normal and larger text
 a line cut short, text outside its box or under the bottom sheet, a label
 against the sides of its button, a price or plate split over two lines, and a
 stepper button against its fare. On the offer screen it also checks what shows
-before anything is dragged or scrolled (the fare, the counter-offer amounts,
-their button and Accept, which stays put), and it repeats the screens that name
+before anything is dragged or scrolled (the fare, both addresses, the
+counter-offer amounts, their button and Accept, which stays put), with long
+addresses too, and it repeats the screens that name
 someone with a 45-letter name that has no space. It answers the API in the browser, so it needs
 only the two web apps and the Auth emulator, and `E2E_SHOTS_DIR` makes it write
 a screenshot of each screen.

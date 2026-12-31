@@ -74,18 +74,10 @@ export function OfferPanel({ request, offer, onOfferElapsed, draft }: OfferPanel
     declined: t.offerDeclined,
   } as const;
   const ended = offer && offer.status !== 'accepted' ? endedMessage[offer.status] : null;
-  return (
-    <View style={styles.stack}>
-      {/* A line, not a card: more would push the Offer button under the footer of a small phone. */}
-      {ended && request ? (
-        <Text variant="bodyStrong" accessibilityLiveRegion="polite">
-          {ended}
-        </Text>
-      ) : null}
-      {ended && !request ? <Notice text={ended} /> : null}
-      {request ? <CounterOffer request={request} draft={draft} /> : null}
-    </View>
-  );
+  if (!request) {
+    return ended ? <Notice text={ended} /> : null;
+  }
+  return <CounterOffer request={request} draft={draft} ended={ended} />;
 }
 
 /**
@@ -154,7 +146,16 @@ function PendingOffer({ offer, onElapsed }: { offer: Offer; onElapsed: () => voi
  * Chips a few dinars above the customer's fare, the button that sends the picked
  * amount, and a stepper for any other one.
  */
-function CounterOffer({ request, draft }: { request: NearbyRequest; draft: OfferDraft }) {
+function CounterOffer({
+  request,
+  draft,
+  ended,
+}: {
+  request: NearbyRequest;
+  draft: OfferDraft;
+  /** How the driver's last offer on this request ended, if one did. */
+  ended: string | null;
+}) {
   const t = useDriverStrings();
   const { proposedFare, minFare, maxFare } = request;
   const { fare, setCounter, send, failure } = draft;
@@ -163,13 +164,14 @@ function CounterOffer({ request, draft }: { request: NearbyRequest; draft: Offer
   ].filter((amount) => amount > proposedFare);
   return (
     <View style={styles.stack}>
-      {failure ? (
-        <Text accessibilityLiveRegion="polite" tone="danger">
-          {failure}
-        </Text>
-      ) : null}
-      <Text variant="label" tone="muted">
-        {t.counterOffer}
+      {/* What happened to an offer takes the label's place: a line of its own would push the
+          button out of the first view of a small phone, or move it from under the finger. */}
+      <Text
+        variant="label"
+        tone={failure ? 'danger' : ended ? 'text' : 'muted'}
+        accessibilityLiveRegion="polite"
+      >
+        {failure ?? ended ?? t.counterOffer}
       </Text>
       <View style={styles.chips}>
         {options.map((amount) => (

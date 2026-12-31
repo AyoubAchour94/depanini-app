@@ -31,7 +31,8 @@ export const enlargeText = (page: Page, factor: number) =>
  * every control at least 44px (with the padding that only widens its target)
  * and tappable, no text outside its control or the screen, no word broken
  * across lines anywhere, or in a control wider than the room inside its padding (on
- * Android and iOS that breaks it) or within 4px of its sides, no text cut short,
+ * Android and iOS that breaks it) or within 4px of its sides, no text cut short (but
+ * in the offer screen's short route),
  * no text out of the filled box it sits in, nothing on top of anything (the map
  * sheet included), no price, plate or word and its "?" split over two lines, and
  * room between a fare and its stepper buttons, and nothing cut off at the side of a
@@ -122,7 +123,9 @@ export const layoutProblems = (page: Page, { mayBreak }: { mayBreak?: string } =
       // One line with an ellipsis. Addresses clamped to two lines in a list are left to their design.
       const clamped = style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none';
       const oneLine = style.textOverflow === 'ellipsis' && style.webkitLineClamp === 'none';
-      if (oneLine && cut.scrollWidth > cut.clientWidth + 1) {
+      // The offer screen's short route is cut by design: it has the addresses in full below.
+      const summary = el.closest('[data-testid="route-summary"]');
+      if (oneLine && !summary && cut.scrollWidth > cut.clientWidth + 1) {
         problems.push(`"${node.data}" is cut short`);
       }
       const drawn = drawnBoxOf(el);
@@ -175,6 +178,7 @@ export const layoutProblems = (page: Page, { mayBreak }: { mayBreak?: string } =
     }
     // A box that clips or scrolls cuts off what runs past its sides.
     for (const node of textNodes(document.body)) {
+      if (node.parentElement!.closest('[data-testid="route-summary"]')) continue;
       const words = [...node.data.matchAll(/\S+/g)];
       for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
         if (getComputedStyle(up).overflowX === 'visible') continue;

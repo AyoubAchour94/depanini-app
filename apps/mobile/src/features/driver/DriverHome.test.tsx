@@ -475,7 +475,7 @@ describe('DriverHome nearby list', () => {
     );
     await flush();
     expect(await screen.findByText('Keys inside')).toBeOnTheScreen();
-    expect(screen.getByText('La Marsa')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Drop-off, La Marsa')).toBeOnTheScreen();
     expect(await screen.findByText('Allowed range: 52 to 192 TND')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Accept 60 TND' })).toBeOnTheScreen();
     expect(screen.getByTestId('mapbox-map')).toBeOnTheScreen();

@@ -24,8 +24,8 @@ import { useDriverStrings } from './strings';
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 /**
- * Snap points of the sheet. At the first, a phone of 640px shows the fare, the
- * counter-offer amounts, their button and Accept; the route is a drag away.
+ * Snap points of the sheet. At the first, a phone of 640px shows the fare, both
+ * addresses, the counter-offer amounts, their button and Accept.
  */
 const DETAIL_SNAPS = [610, 'full'] as const;
 
@@ -114,12 +114,10 @@ export function RequestDetailsScreen({ id }: { id: string }) {
         sheet={{
           snapPoints: [firstSnap, 'full'],
           children: (
-            <View style={{ gap: theme.space[4] }}>
+            <View style={{ gap: theme.space[2] }}>
               <View style={styles.header}>
                 <View style={[styles.headerText, { minWidth: titleWord }]}>
                   <Text variant="title">{title}</Text>
-                  <Text tone="muted">{t.towDistance(request.distanceM)}</Text>
-                  <RatingBadge rating={request.customer?.rating} />
                 </View>
                 <View style={styles.fare}>
                   <Text variant="caption" tone="muted">
@@ -129,6 +127,29 @@ export function RequestDetailsScreen({ id }: { id: string }) {
                 </View>
               </View>
               <WidestWord words={wordsOf(title)} variant="title" onWidth={setTitleWord} />
+              <View style={styles.meta}>
+                <RatingBadge rating={request.customer?.rating} />
+                <Text variant="caption" tone="muted">
+                  {t.towDistance(request.distanceM)}
+                </Text>
+              </View>
+              {/* Nobody accepts a tow without knowing from where to where: one line each, up here. */}
+              <View
+                testID="route-summary"
+                style={[styles.summary, { borderColor: theme.color.line }]}
+              >
+                <Stop
+                  label={t.pickupLabel}
+                  address={shortAddress(request.pickup.address)}
+                  dot={theme.color.map.pickup}
+                />
+                <Stop
+                  label={t.dropoffLabel}
+                  address={shortAddress(request.dropoff.address)}
+                  dot={theme.color.map.dropoff}
+                  square
+                />
+              </View>
               {offerPanel}
               <View style={[styles.route, { borderColor: theme.color.line }]}>
                 <Place
@@ -153,28 +174,42 @@ export function RequestDetailsScreen({ id }: { id: string }) {
   );
 }
 
-function Place({
-  label,
-  address,
-  dot,
-  square,
-}: {
+interface PlaceProps {
   label: string;
   address: string;
   dot: string;
   square?: boolean;
-}) {
+}
+
+/** One end of the route on a single line, cut if long; screen readers get its label and all of it. */
+function Stop({ label, address, dot, square }: PlaceProps) {
+  return (
+    <View accessible role="group" accessibilityLabel={`${label}, ${address}`} style={styles.place}>
+      <Marker dot={dot} square={square} />
+      {/* `auto`: the cut is at the end of the address, whichever way it reads. */}
+      <Text variant="bodyStrong" numberOfLines={1} {...{ dir: 'auto' }} style={styles.placeText}>
+        {address}
+      </Text>
+    </View>
+  );
+}
+
+function Place({ label, address, dot, square }: PlaceProps) {
   return (
     <View style={styles.place}>
-      <View style={[styles.marker, { backgroundColor: dot, borderRadius: square ? 2 : 6 }]} />
+      <Marker dot={dot} square={square} />
       <View style={styles.placeText}>
         <Text variant="caption" tone="muted">
           {label}
         </Text>
-        <Text variant="bodyStrong">{shortAddress(address)}</Text>
+        <Text variant="bodyStrong">{address}</Text>
       </View>
     </View>
   );
+}
+
+function Marker({ dot, square }: { dot: string; square?: boolean }) {
+  return <View style={[styles.marker, { backgroundColor: dot, borderRadius: square ? 2 : 6 }]} />;
 }
 
 const styles = StyleSheet.create({
@@ -183,10 +218,13 @@ const styles = StyleSheet.create({
   wide: { alignSelf: 'stretch', gap: 12 },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
   // Its share keeps the title from being squeezed into a column: a fare that leaves less moves under.
-  headerText: { flexGrow: 1, flexShrink: 1, flexBasis: '56%', gap: 2 },
+  headerText: { flexGrow: 1, flexShrink: 1, flexBasis: '56%' },
   fare: { alignItems: 'flex-end', marginStart: 'auto' },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
+  summary: { borderTopWidth: 1, paddingTop: 8, gap: 4 },
   route: { borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 14, gap: 12 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   marker: { width: 12, height: 12 },
-  placeText: { flex: 1 },
+  // No minimum width, or a line that is cut would be as wide as all of its text.
+  placeText: { flex: 1, minWidth: 0 },
 });

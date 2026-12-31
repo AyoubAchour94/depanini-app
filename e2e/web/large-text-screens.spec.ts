@@ -46,6 +46,27 @@ const DROPOFF = {
   longitude: 10.3247,
   address: 'Avenue de la Liberté 12, 2078 La Marsa, Tunisie',
 };
+/** Addresses far longer than a line, as each of the languages' users may have them. */
+const LONG_ADDRESSES = {
+  latin: {
+    pickup:
+      'Boulevard du 7 Novembre, Résidence les Jardins de Carthage Bloc B, 2016 Carthage, Tunisie',
+    dropoff:
+      'Garage Ben Abdallah et Fils, Zone Industrielle de la Charguia 2 Rue 8612, 2035 Tunis, Tunisie',
+  },
+  arabic: {
+    pickup: 'شارع الطيب المهيري إقامة حدائق قرطاج العمارة ب المدخل الثالث, 2016 قرطاج, تونس',
+    dropoff: 'ورشة الإخوة بن عبد الله للميكانيك بالمنطقة الصناعية الشرقية الثانية, 2035 تونس, تونس',
+  },
+};
+type Addresses = (typeof LONG_ADDRESSES)['latin'];
+/** The street and area of an address, as the short route shows it. */
+const short = (address: string) =>
+  address
+    .split(', ')
+    .slice(0, 2)
+    .map((part) => part.replace(/^\d{4} /, ''))
+    .join(', ');
 const minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
 
 const request = (status: string, extra: object = {}) => ({
@@ -211,6 +232,8 @@ interface ApiState {
   email?: string;
   /** Everyone is called `UNBROKEN_NAME`. */
   unbrokenNames?: boolean;
+  /** The addresses of every request, instead of the usual ones. */
+  addresses?: Addresses;
   /** The driver's offer on the nearby request was declined. */
   declined?: boolean;
   /** The fares of the offers the driver app sent. */
@@ -224,15 +247,21 @@ const CORS = {
 };
 
 async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) {
-  const json = (route: Route, body: unknown, status = 200) =>
-    route.fulfill({
+  const json = (route: Route, body: unknown, status = 200) => {
+    let text = JSON.stringify(body);
+    if (state.unbrokenNames) text = text.replace(NAMES, UNBROKEN_NAME);
+    if (state.addresses) {
+      text = text
+        .replaceAll(PICKUP.address, state.addresses.pickup)
+        .replaceAll(DROPOFF.address, state.addresses.dropoff);
+    }
+    return route.fulfill({
       status,
       contentType: 'application/json',
       headers: CORS,
-      body: state.unbrokenNames
-        ? JSON.stringify(body).replace(NAMES, UNBROKEN_NAME)
-        : JSON.stringify(body),
+      body: text,
     });
+  };
   const maybe = (route: Route, body: unknown) =>
     body === null ? route.fulfill({ status: 204, headers: CORS }) : json(route, body);
 
@@ -395,9 +424,9 @@ async function expectWithin(target: Locator, box: Locator, what: string) {
 }
 
 /**
- * The offer screen as it opens, nothing dragged or scrolled: the fare, the counter-offer
- * amounts, the button that sends one and Accept are all there. Picking an amount and
- * sending it works from here, and Accept does not move (#229).
+ * The offer screen as it opens, nothing dragged or scrolled: the fare, both addresses,
+ * the counter-offer amounts, the button that sends one and Accept are all there. Picking
+ * an amount and sending it works from here, and neither Accept nor an amount moves (#229).
  */
 async function checkOfferFirstView(page: Page, code: Language, state: ApiState, where: string) {
   const driver = copy(code, 'driver');
@@ -415,6 +444,22 @@ async function checkOfferFirstView(page: Page, code: Language, state: ApiState, 
   const chips = content.getByRole('radio');
   await expect(chips).toHaveCount(3);
   for (const chip of await chips.all()) await expectWithin(chip, content, `${code} amount`);
+  // Both addresses, above the amounts and read before them.
+  const addresses = state.addresses ?? { pickup: PICKUP.address, dropoff: DROPOFF.address };
+  const stops = content.getByTestId('route-summary').getByRole('group');
+  await expect(stops).toHaveCount(2);
+  for (const [i, end] of (['pickup', 'dropoff'] as const).entries()) {
+    await expect(stops.nth(i)).toHaveAccessibleName(
+      `${driver[`${end}Label`]}, ${short(addresses[end])}`,
+    );
+    await expectWithin(stops.nth(i), content, `${code} ${end} address`);
+    // On one line each, so that a long one leaves the amounts where they are.
+    expect((await stops.nth(i).boundingBox())!.height, `${code} ${end} line`).toBeLessThan(30);
+  }
+  const first = (target: Locator) => target.boundingBox().then((box) => box!.y);
+  expect(await first(stops.nth(1)), `${code} addresses before amounts`).toBeLessThan(
+    await first(chips.first()),
+  );
   const offering = (amount: number) =>
     content.getByRole('button', {
       name: driver.offerFor.replace('{{fare}}', String(amount)),
@@ -424,10 +469,20 @@ async function checkOfferFirstView(page: Page, code: Language, state: ApiState, 
   await expectWithin(offering(85), content, `${code} Offer button`);
 
   const before = await accept.boundingBox();
+  // Where each amount is, to the pixel: a picked one is in bold, a fraction wider.
+  const places = async () =>
+    Promise.all(
+      (await chips.all()).map(async (chip) => {
+        const { x, y } = (await chip.boundingBox())!;
+        return [Math.round(x), Math.round(y)];
+      }),
+    );
+  const amounts = await places();
   await chips.first().click();
   await expect(offering(90)).toBeEnabled();
   await expectWithin(offering(90), content, `${code} Offer button after picking`);
   expect.soft(await accept.boundingBox(), `${code} Accept after picking`).toEqual(before);
+  expect.soft(await places(), `${code} amounts after picking`).toEqual(amounts);
   await shoot(page, `${where}-picked`, { scroll: false });
   state.sent = [];
   await offering(90).click();
@@ -603,7 +658,32 @@ for (const app of ['customer', 'driver'] as const) {
           await page.getByRole('button', { name: /Avenue Habib/ }).click();
           await expect(text(driver.offerDeclined)).toBeVisible();
           await checkOfferFirstView(page, code, state, where('offer-declined'));
+          await expect(text(driver.offerDeclined)).toBeInViewport();
           state.declined = false;
+
+          // Long addresses: cut to their lines up here, in full further down.
+          state.addresses = LONG_ADDRESSES[code === 'ar' ? 'arabic' : 'latin'];
+          const openLong = async () => {
+            await open();
+            await page.getByRole('switch').click();
+            await page
+              .getByRole('button')
+              .filter({ hasText: short(state.addresses!.pickup).slice(0, 20) })
+              .click();
+            await expect(page.getByRole('radio').first()).toBeVisible();
+          };
+          await openLong();
+          await checkOfferFirstView(page, code, state, where('offer-long'));
+          await openLong();
+          await check(page, where('offer-long'), { sheet: true });
+          await checkLargest(page, where('offer-long'));
+          for (const address of Object.values(state.addresses)) {
+            await expect(
+              page.locator('[data-testid="map-sheet-content"]:visible').getByText(address),
+              `${code} full address`,
+            ).toHaveCount(1);
+          }
+          state.addresses = undefined;
           // The same request again, at normal text and nothing picked.
           await open();
           await page.getByRole('switch').click();

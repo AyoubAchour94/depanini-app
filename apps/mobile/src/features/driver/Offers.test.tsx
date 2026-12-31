@@ -212,39 +212,82 @@ describe('sending an offer', () => {
     expect(api.calls(`POST /tow-requests/${REQUEST_ID}/offers`)[0]?.body).toEqual({ fare: 65 });
   });
 
-  it('pins only Accept, with the counter-offer and its button above the route', async () => {
+  it('pins only Accept, with both addresses before the counter-offer', async () => {
     mockApi();
     await renderApp('/job-offer/' + REQUEST_ID);
     await flush();
 
     // Nothing shares the footer with Accept, so nothing picked there can move it.
     const footer = () => within(screen.getByTestId('map-sheet-footer'));
-    const pinned = () =>
-      footer()
-        .getAllByRole('button')
-        .map((button) => button.props.accessibilityState);
     expect(footer().getByRole('button', { name: 'Accept 60 TND' })).toBeOnTheScreen();
-    expect(pinned()).toHaveLength(1);
+    expect(footer().getAllByRole('button')).toHaveLength(1);
     await act(async () =>
       fireEvent.press(screen.getByRole('radio', { name: 'Counter-offer 65 TND' })),
     );
-    expect(pinned()).toHaveLength(1);
+    expect(footer().getAllByRole('button')).toHaveLength(1);
 
-    // Read in this order: the amounts, the button that sends one, any other amount with the
-    // range it must be in, the route.
+    // Read in this order: both addresses, the amounts, the button that sends one, any other
+    // amount with the range it must be in, the route in full.
     const content = within(screen.getByTestId('map-sheet-content'));
     expect(
       content
-        .getAllByText(/^(Or counter-offer|Offer 65|Other amount|Allowed range.*|Pickup)$/)
+        .getAllByText(
+          /^(Avenue Bourguiba|La Marsa|Or counter-offer|Offer 65|Other amount|Allowed range.*|Pickup)$/,
+        )
         .map((text) => text.props.children),
     ).toEqual([
+      'Avenue Bourguiba',
+      'La Marsa',
       'Or counter-offer',
       'Offer 65',
       'Other amount',
       'Allowed range: 58 to 70\u00a0TND',
       'Pickup',
+      'Avenue Bourguiba',
+      'La Marsa',
     ]);
   });
+
+  it('names the pickup and the drop-off in the short route', async () => {
+    mockApi();
+    await renderApp('/job-offer/' + REQUEST_ID);
+    await flush();
+
+    const route = within(screen.getByTestId('route-summary'));
+    expect(route.getByLabelText('Pickup, Avenue Bourguiba')).toBeOnTheScreen();
+    expect(route.getByLabelText('Drop-off, La Marsa')).toBeOnTheScreen();
+    expect(route.getByText('Avenue Bourguiba').props.numberOfLines).toBe(1);
+  });
+
+  it('gives the addresses in full further down', async () => {
+    const address = 'Avenue Habib Bourguiba 42, 1001 Tunis, Tunisie';
+    server.nearby = [{ ...request, pickup: { ...request.pickup, address } }];
+    mockApi();
+    await renderApp('/job-offer/' + REQUEST_ID);
+    await flush();
+
+    expect(screen.getByText('Avenue Habib Bourguiba 42, Tunis')).toBeOnTheScreen();
+    expect(screen.getByText(address).props.numberOfLines).toBeUndefined();
+  });
+
+  it.each([
+    ['failed', 'This request is no longer available.'],
+    ['ended', 'The customer declined your offer'],
+  ])(
+    'says an offer %s in place of the counter-offer label, adding no line',
+    async (how, message) => {
+      if (how === 'ended') server.offers = [{ ...offer, status: 'declined' }];
+      else server.postStatus = 409;
+      mockApi();
+      await renderApp('/job-offer/' + REQUEST_ID);
+      await flush();
+      if (how === 'failed') await press('Accept 60 TND');
+
+      const content = within(screen.getByTestId('map-sheet-content'));
+      expect(content.getByText(message)).toBeOnTheScreen();
+      expect(content.queryByText('Or counter-offer')).toBeNull();
+    },
+  );
 
   it('says the request is gone on 409', async () => {
     server.postStatus = 409;
