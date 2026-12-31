@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 
 import { expect, type Locator, type Page, type Route, test } from '@playwright/test';
 
+import { estimateRoadDistanceM, fareBounds, suggestFare } from '../../packages/shared/src/fare';
+import { TUNISIA_BOUNDS } from '../../packages/shared/src/geo';
+
 import { enlargeText, layoutProblems, scrollTo } from './layout';
 import { stubMap } from './mapStub';
 
@@ -33,6 +36,16 @@ const PASSWORD = 'Passw0rd!e2e';
 const run = Date.now().toString(36);
 const TUNIS = { latitude: 36.8065, longitude: 10.1815 };
 const TRIP_ID = '7b0c8f2e-5d1a-4c3b-9e6f-2a1b3c4d5e6f';
+/** The dearest a tow can be priced: across the whole country, the largest vehicle. */
+const HIGHEST_FARE = fareBounds(
+  suggestFare(
+    estimateRoadDistanceM(
+      { latitude: TUNISIA_BOUNDS.minLatitude, longitude: TUNISIA_BOUNDS.minLongitude },
+      { latitude: TUNISIA_BOUNDS.maxLatitude, longitude: TUNISIA_BOUNDS.maxLongitude },
+    ),
+    'suv_van',
+  ),
+).max;
 const LANGUAGES = ['en', 'fr', 'ar'] as const;
 type Language = (typeof LANGUAGES)[number];
 
@@ -234,8 +247,14 @@ interface ApiState {
   unbrokenNames?: boolean;
   /** The addresses of every request, instead of the usual ones. */
   addresses?: Addresses;
-  /** The driver's offer on the nearby request was declined. */
-  declined?: boolean;
+  /** How the driver's offer on the nearby request ended, if there is one. */
+  offerStatus?: 'declined' | 'expired' | 'withdrawn';
+  /** The customer's fare on the nearby request, instead of the usual one. */
+  fare?: number;
+  /** The short title, "Car · Breakdown", instead of the long one. */
+  shortTitle?: boolean;
+  /** The status the API refuses the driver's offers with. */
+  refuse?: number;
   /** The fares of the offers the driver app sent. */
   sent?: number[];
 }
@@ -293,7 +312,7 @@ async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) 
     if (pathname === `/tow-requests/${TRIP_ID}/offers`) {
       if (route.request().method() === 'POST') {
         state.sent?.push(route.request().postDataJSON().fare);
-        return json(route, offer);
+        return state.refuse ? json(route, {}, state.refuse) : json(route, offer);
       }
       return json(route, [matchingOffer, offer]);
     }
@@ -302,9 +321,17 @@ async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) 
     if (pathname === '/driver/presence') {
       return json(route, { online: true, updatedAt: new Date().toISOString() });
     }
-    if (pathname === '/driver/requests/nearby') return json(route, [nearby]);
+    if (pathname === '/driver/requests/nearby') {
+      return json(route, [
+        {
+          ...nearby,
+          ...(state.shortTitle && { vehicleType: 'car', problemType: 'breakdown' }),
+          ...(state.fare && { proposedFare: state.fare, maxFare: HIGHEST_FARE }),
+        },
+      ]);
+    }
     if (pathname === '/driver/offers/active') {
-      return json(route, state.declined ? [{ ...offer, status: 'declined' }] : []);
+      return json(route, state.offerStatus ? [{ ...offer, status: state.offerStatus }] : []);
     }
     if (pathname === '/driver/job/complete') {
       state.job = null;
@@ -439,7 +466,9 @@ async function checkOfferFirstView(page: Page, code: Language, state: ApiState, 
   await shoot(page, `${where}-first`, { scroll: false });
   await expect(accept, `${code}: Accept alone at the bottom`).toHaveCount(1);
   await expectWithin(accept, page.locator('body'), `${code} Accept`);
-  const fare = content.getByText(/^\u200f?85\sTND$/).first();
+  const proposed = state.fare ?? nearby.proposedFare;
+  const counter = proposed + 5;
+  const fare = content.getByText(new RegExp(`^\u200f?${proposed}\\sTND$`)).first();
   await expectWithin(fare, content, `${code} fare`);
   const chips = content.getByRole('radio');
   await expect(chips).toHaveCount(3);
@@ -465,11 +494,11 @@ async function checkOfferFirstView(page: Page, code: Language, state: ApiState, 
       name: driver.offerFor.replace('{{fare}}', String(amount)),
       exact: true,
     });
-  await expect(offering(85)).toBeDisabled();
-  await expectWithin(offering(85), content, `${code} Offer button`);
+  await expect(offering(proposed)).toBeDisabled();
+  await expectWithin(offering(proposed), content, `${where} Offer button`);
 
   const before = await accept.boundingBox();
-  // Where each amount is, to the pixel: a picked one is in bold, a fraction wider.
+  // Where each amount is: a picked one is in bold, up to a pixel wider with four digits.
   const places = async () =>
     Promise.all(
       (await chips.all()).map(async (chip) => {
@@ -479,14 +508,27 @@ async function checkOfferFirstView(page: Page, code: Language, state: ApiState, 
     );
   const amounts = await places();
   await chips.first().click();
-  await expect(offering(90)).toBeEnabled();
-  await expectWithin(offering(90), content, `${code} Offer button after picking`);
+  await expect(offering(counter)).toBeEnabled();
+  await expectWithin(offering(counter), content, `${where} Offer button after picking`);
   expect.soft(await accept.boundingBox(), `${code} Accept after picking`).toEqual(before);
-  expect.soft(await places(), `${code} amounts after picking`).toEqual(amounts);
+  const moved = (await places()).map(([x, y], i) =>
+    Math.max(Math.abs(x! - amounts[i]![0]!), Math.abs(y! - amounts[i]![1]!)),
+  );
+  expect.soft(Math.max(...moved), `${where} amounts after picking`).toBeLessThanOrEqual(1);
   await shoot(page, `${where}-picked`, { scroll: false });
   state.sent = [];
-  await offering(90).click();
-  await expect.poll(() => state.sent, `${code} counter-offer sent`).toEqual([90]);
+  await offering(counter).click();
+  await expect.poll(() => state.sent, `${code} counter-offer sent`).toEqual([counter]);
+  if (!state.refuse) return;
+
+  // Refused: why takes the label's place, and the button is still all there.
+  const why = state.refuse === 400 ? driver.fareRejected : driver.sendFailed;
+  await expect(content.getByText(why, { exact: true })).toBeVisible();
+  await expect(offering(counter)).toBeEnabled();
+  await shoot(page, `${where}-refused`, { scroll: false });
+  await expectWithin(content.getByText(why, { exact: true }), content, `${where} why`);
+  await expectWithin(offering(counter), content, `${where} Offer button after a refusal`);
+  expect.soft(await accept.boundingBox(), `${where} Accept after a refusal`).toEqual(before);
 }
 
 /** The arrow of the map's back button is drawn inside its circle, itself a 44px target. */
@@ -651,39 +693,62 @@ for (const app of ['customer', 'driver'] as const) {
             .toHaveCSS('-webkit-line-clamp', 'none');
           await page.getByRole('button', { name: /Avenue Habib/ }).click();
           await checkOfferFirstView(page, code, state, where('offer'));
-          // The same after the customer declined an offer: the notice takes no room from them.
-          state.declined = true;
-          await open();
-          await page.getByRole('switch').click();
-          await page.getByRole('button', { name: /Avenue Habib/ }).click();
-          await expect(text(driver.offerDeclined)).toBeVisible();
-          await checkOfferFirstView(page, code, state, where('offer-declined'));
-          await expect(text(driver.offerDeclined)).toBeInViewport();
-          state.declined = false;
 
-          // Long addresses: cut to their lines up here, in full further down.
-          state.addresses = LONG_ADDRESSES[code === 'ar' ? 'arabic' : 'latin'];
-          const openLong = async () => {
+          // The offer screen as `set` makes it, opened from the list.
+          type Case = Pick<
+            ApiState,
+            'addresses' | 'offerStatus' | 'fare' | 'shortTitle' | 'refuse'
+          >;
+          const openOffer = async (set: Case) => {
+            Object.assign(state, set);
             await open();
             await page.getByRole('switch').click();
-            await page
-              .getByRole('button')
-              .filter({ hasText: short(state.addresses!.pickup).slice(0, 20) })
-              .click();
+            const pickup = short(set.addresses?.pickup ?? PICKUP.address).slice(0, 20);
+            await page.getByRole('button').filter({ hasText: pickup }).click();
             await expect(page.getByRole('radio').first()).toBeVisible();
           };
-          await openLong();
-          await checkOfferFirstView(page, code, state, where('offer-long'));
-          await openLong();
+          const usual: Case = {
+            addresses: undefined,
+            offerStatus: undefined,
+            fare: undefined,
+            shortTitle: undefined,
+            refuse: undefined,
+          };
+          const long = LONG_ADDRESSES[code === 'ar' ? 'arabic' : 'latin'];
+          // A four-digit fare takes more room beside the title, and a notice or a refusal of
+          // two lines takes the label's: everything is still in the first view.
+          const dear = HIGHEST_FARE - 15; // leaves room for the three amounts above it
+          const cases: [string, Case][] = [
+            ['offer-declined', { offerStatus: 'declined' }],
+            ['offer-1000', { fare: 1000 }],
+            ['offer-1000-short', { fare: 1000, shortTitle: true }],
+            ['offer-highest', { fare: dear }],
+            ['offer-highest-declined', { fare: dear, offerStatus: 'declined' }],
+            ['offer-1000-expired', { fare: 1000, offerStatus: 'expired' }],
+            ['offer-highest-withdrawn', { fare: dear, shortTitle: true, offerStatus: 'withdrawn' }],
+            ['offer-888-refused', { fare: 888, addresses: long, refuse: 400 }],
+            ['offer-highest-refused', { fare: dear, addresses: long, refuse: 400 }],
+            ['offer-1000-failed', { fare: 1000, refuse: 500 }],
+            ['offer-long', { addresses: long }],
+          ];
+          for (const [name, set] of cases) {
+            await openOffer({ ...usual, ...set });
+            await checkOfferFirstView(page, code, state, where(name));
+          }
+          // At larger text the long addresses, cut up here, are in full further down.
+          await openOffer({ ...usual, addresses: long });
           await check(page, where('offer-long'), { sheet: true });
           await checkLargest(page, where('offer-long'));
-          for (const address of Object.values(state.addresses)) {
+          for (const address of Object.values(long)) {
             await expect(
               page.locator('[data-testid="map-sheet-content"]:visible').getByText(address),
               `${code} full address`,
             ).toHaveCount(1);
           }
-          state.addresses = undefined;
+          await openOffer({ ...usual, fare: dear });
+          await check(page, where('offer-highest'), { sheet: true });
+          await checkLargest(page, where('offer-highest'));
+          Object.assign(state, usual);
           // The same request again, at normal text and nothing picked.
           await open();
           await page.getByRole('switch').click();

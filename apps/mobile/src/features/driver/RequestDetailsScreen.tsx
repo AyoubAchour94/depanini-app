@@ -117,16 +117,21 @@ export function RequestDetailsScreen({ id }: { id: string }) {
             <View style={{ gap: theme.space[2] }}>
               <View style={styles.header}>
                 <View style={[styles.headerText, { minWidth: titleWord }]}>
-                  <Text variant="title">{title}</Text>
+                  <Text variant="heading">{title}</Text>
                 </View>
                 <View style={styles.fare}>
                   <Text variant="caption" tone="muted">
                     {t.customerFare}
                   </Text>
-                  <Num size="display" value={request.proposedFare} unit="TND" />
+                  {/* Four digits are set smaller, to stay beside the title and on one line. */}
+                  <Num
+                    size={request.proposedFare >= 1000 ? 'figure' : 'display'}
+                    value={request.proposedFare}
+                    unit="TND"
+                  />
                 </View>
               </View>
-              <WidestWord words={wordsOf(title)} variant="title" onWidth={setTitleWord} />
+              <WidestWord words={wordsOf(title)} variant="heading" onWidth={setTitleWord} />
               <View style={styles.meta}>
                 <RatingBadge rating={request.customer?.rating} />
                 <Text variant="caption" tone="muted">
@@ -142,12 +147,14 @@ export function RequestDetailsScreen({ id }: { id: string }) {
                   label={t.pickupLabel}
                   address={shortAddress(request.pickup.address)}
                   dot={theme.color.map.pickup}
+                  line="down"
                 />
                 <Stop
                   label={t.dropoffLabel}
                   address={shortAddress(request.dropoff.address)}
                   dot={theme.color.map.dropoff}
                   square
+                  line="up"
                 />
               </View>
               {offerPanel}
@@ -181,8 +188,12 @@ interface PlaceProps {
   square?: boolean;
 }
 
-/** One end of the route on a single line, cut if long; screen readers get its label and all of it. */
-function Stop({ label, address, dot, square }: PlaceProps) {
+/**
+ * One end of the route on a single line, cut if long; screen readers get its label and all of it.
+ * `line` joins its marker to the other end's, so that the order shows without colour.
+ */
+function Stop({ label, address, dot, square, line }: PlaceProps & { line: 'up' | 'down' }) {
+  const theme = useTheme();
   return (
     <View
       accessible
@@ -190,7 +201,17 @@ function Stop({ label, address, dot, square }: PlaceProps) {
       accessibilityLabel={[label, address].join(', ')}
       style={styles.place}
     >
-      <Marker dot={dot} square={square} />
+      <View style={styles.rail}>
+        <View
+          testID={`route-line-${line}`}
+          style={[
+            styles.line,
+            line === 'up' ? styles.lineUp : styles.lineDown,
+            { backgroundColor: theme.color.muted },
+          ]}
+        />
+        <Marker dot={dot} square={square} />
+      </View>
       {/* `auto`: the cut is at the end of the address, whichever way it reads. */}
       <Text variant="bodyStrong" numberOfLines={1} {...{ dir: 'auto' }} style={styles.placeText}>
         {address}
@@ -223,13 +244,18 @@ const styles = StyleSheet.create({
   wide: { alignSelf: 'stretch', gap: 12 },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
   // Its share keeps the title from being squeezed into a column: a fare that leaves less moves under.
-  headerText: { flexGrow: 1, flexShrink: 1, flexBasis: '56%' },
+  headerText: { flexGrow: 1, flexShrink: 1, flexBasis: '52%' },
   fare: { alignItems: 'flex-end', marginStart: 'auto' },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
   summary: { borderTopWidth: 1, paddingTop: 8, gap: 4 },
   route: { borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 14, gap: 12 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   marker: { width: 12, height: 12 },
+  // As tall as its row, for the line to run to the row's edge and, across the gap, to the other.
+  rail: { alignSelf: 'stretch', justifyContent: 'center' },
+  line: { position: 'absolute', start: 5.5, width: 1 },
+  lineDown: { top: '50%', bottom: -4 },
+  lineUp: { top: 0, bottom: '50%' },
   // No minimum width, or a line that is cut would be as wide as all of its text.
   placeText: { flex: 1, minWidth: 0 },
 });
