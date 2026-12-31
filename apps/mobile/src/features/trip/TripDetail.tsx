@@ -162,8 +162,10 @@ function Field({ label, value, strong }: { label: string; value: string; strong?
     <View>
       <View style={styles.field}>
         <Text tone="muted">{label}</Text>
-        <View style={[styles.value, { minWidth: word }]}>
-          <Text variant={variant}>{value}</Text>
+        <View style={[styles.value, { flexBasis: word }]}>
+          <Text variant={variant} style={styles.fit}>
+            {value}
+          </Text>
         </View>
       </View>
       <WidestWord words={wordsOf(value)} variant={variant} onWidth={setWord} />
@@ -183,5 +185,8 @@ const styles = StyleSheet.create({
   },
   time: { fontVariant: ['tabular-nums'] },
   field: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 16 },
-  value: { flex: 1, alignItems: 'flex-end' },
+  // Its basis is its widest word, up to the whole row, where a longer one breaks.
+  value: { flexGrow: 1, flexShrink: 1, maxWidth: '100%', alignItems: 'flex-end' },
+  // Shrunk to its text, a box is otherwise as wide as the longest word.
+  fit: { maxWidth: '100%' },
 });

@@ -120,7 +120,7 @@ function OfferSummary({
     <View>
       <View style={styles.row}>
         <Avatar name={offer.driver.fullName} size={48} />
-        <View style={[styles.who, { minWidth: word }]}>
+        <View style={[styles.who, { flexBasis: word }]}>
           <View style={styles.nameRow}>
             <Text variant="bodyStrong" style={styles.name}>
               {offer.driver.fullName}
@@ -163,9 +163,10 @@ const styles = StyleSheet.create({
   },
   title: { flexShrink: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
-  who: { flex: 1, gap: 2 },
+  // Its basis is its widest word, up to the whole row, where a longer one breaks.
+  who: { flexGrow: 1, flexShrink: 1, maxWidth: '100%', gap: 2 },
   nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  name: { flexShrink: 1 },
+  name: { flexShrink: 1, maxWidth: '100%' },
   meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   price: { alignItems: 'flex-end', marginStart: 'auto', gap: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
