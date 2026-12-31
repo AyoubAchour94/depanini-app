@@ -1,13 +1,18 @@
 import { Linking, View } from 'react-native';
-import { Trans, useTranslation } from '@/i18n';
+import { FALLBACK_LANGUAGE, i18n, Trans, useTranslation } from '@/i18n';
 
 import { env } from '@/config/env';
 import { useTheme } from '@/theme/theme';
 import { Button } from '@/ui/Button';
 import { Text } from '@/ui/Text';
 
-/** Opens a legal page in the browser (`expo-web-browser` is not a dependency, so `Linking`). */
-export function openLegalUrl(url: string) {
+/**
+ * Opens a legal page in the browser (`expo-web-browser` is not a dependency, so `Linking`), in the
+ * language of the app's texts. The language is read at the tap, not at render: the React Compiler
+ * can keep an old handler after a language change.
+ */
+export function openLegalUrl(address: string) {
+  const url = address.replaceAll('{lang}', i18n.resolvedLanguage ?? FALLBACK_LANGUAGE);
   Linking.openURL(url).catch(() => undefined);
 }
 
