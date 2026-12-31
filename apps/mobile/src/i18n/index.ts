@@ -7,6 +7,7 @@ import { FALLBACK_LANGUAGE } from './languages';
 import { NAMESPACES, resources } from './locales';
 
 export * from './languages';
+/** `Trans` does not re-render on a language change: pass it `t` from `useTranslation()`. */
 export { Trans, useTranslation };
 
 if (!i18n.isInitialized) {
