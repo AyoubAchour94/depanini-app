@@ -541,14 +541,15 @@ Already configured in `app.config.ts`:
   React Native Firebase's Swift Package Manager setup) and `kotlinVersion` 2.4 on Android,
   which its Firebase SDK needs and Expo SDK 58 doesn't have by default. `firebase` is pinned to
   the exact version `@react-native-firebase/app` depends on: move them together, or web gets two
-  copies of `@firebase/app` and sign-in breaks.
+  copies of `@firebase/app` and sign-in breaks. `pnpm test:scripts` checks the lockfile for that.
 - **Google sign-in**: the `@react-native-google-signin/google-signin` plugin, with the
   variant's iOS URL scheme when its `GoogleService-Info.plist` has one (§3), and its iOS SDK
   from Swift Package Manager like Firebase's.
 - **Sign in with Apple**: `ios.usesAppleSignIn` and the `expo-apple-authentication` plugin, which add
   the capability to both variants (§3).
 - **Push**: the `expo-notifications` plugin (Android icon, tint = the variant's brand
-  colour, default channel `default`).
+  colour, default channel `default`). `apps/mobile/firebase.json` gives React Native Firebase the
+  same channel: both libraries write it into the Android manifest, and the merge fails if they differ.
 
 ---
 
