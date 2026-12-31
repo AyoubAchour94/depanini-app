@@ -1,5 +1,7 @@
 import { Alert, Platform } from 'react-native';
 
+import { keepTogether } from '@/ui/lineBreaks';
+
 import { requestStrings as t } from './strings';
 
 /** Asks a yes/no question about something destructive. Resolves true to go ahead. */
@@ -35,7 +37,7 @@ export function confirmDiscard(): Promise<boolean> {
 export function confirmAccept(driverName: string, fare: number): Promise<boolean> {
   return confirmDestructive(
     t.acceptTitle,
-    t.acceptMessage(driverName, fare),
+    keepTogether(t.acceptMessage(driverName, fare)),
     t.notNow,
     t.accept,
     'default',

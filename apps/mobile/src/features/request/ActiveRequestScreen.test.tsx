@@ -6,6 +6,7 @@ import { Alert, Linking, Text } from 'react-native';
 import { ActiveRequestScreen } from './ActiveRequestScreen';
 import { RequestFlowProvider, useRequestFlow } from './RequestFlowContext';
 import { createTestQueryClient } from '@/test/queryClient';
+import { keepTogether } from '@/ui/lineBreaks';
 
 jest.mock('@/firebase/firebase', () => ({ getCurrentIdToken: async () => 'id-token' }));
 jest.mock('@/config/env', () => ({
@@ -279,7 +280,7 @@ describe('ActiveRequestScreen', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Accept' }));
     expect(alert).toHaveBeenCalledWith(
       'Accept this offer?',
-      'Driver 1 will tow you for 75 TND.',
+      keepTogether('Driver 1 will tow you for 75 TND.'),
       expect.anything(),
       expect.anything(),
     );

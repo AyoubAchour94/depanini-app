@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useTheme } from '@/theme/theme';
 
+import { wordsOf } from './lineBreaks';
 import { Text } from './Text';
 import { WidestWord } from './WidestWord';
 
@@ -64,7 +65,7 @@ export function StageBar({ stages, current, progress = 0, captions }: StageBarPr
         );
       })}
       <WidestWord
-        words={stages.flatMap((stage) => stage.split(/\s+/))}
+        words={stages.flatMap((stage) => wordsOf(stage))}
         variant="micro"
         onWidth={setWordWidth}
       />
