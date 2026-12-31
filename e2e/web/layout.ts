@@ -39,8 +39,10 @@ export const enlargeText = (page: Page, factor: number) =>
  * mounted but hidden, the map's own elements, and the back button of the web
  * navigation header (native apps draw their own).
  */
-export const layoutProblems = (page: Page) =>
-  page.evaluate(() => {
+export const layoutProblems = (page: Page, { mayBreak }: { mayBreak?: string } = {}) =>
+  page.evaluate((longWord) => {
+    /** A word longer than any line, which has to break somewhere. */
+    const unbreakable = (word: string) => !longWord || !word.includes(longWord);
     const shown = (el: Element) =>
       el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
       !el.closest('[aria-hidden="true"], .mapboxgl-map, [aria-label$=", back"]');
@@ -111,7 +113,7 @@ export const layoutProblems = (page: Page) =>
       // A part of an email or a receipt number may end a line: break there, not inside.
       for (const word of node.data.matchAll(/[^\s\u200B@.-]+/g)) {
         const rects = rectsOf(node, word.index, word.index + word[0].length);
-        if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
+        if (unbreakable(word[0]) && rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
           problems.push(`the word "${word[0]}" is broken`);
         }
       }
@@ -224,7 +226,7 @@ export const layoutProblems = (page: Page) =>
       for (const node of textNodes(control)) {
         for (const word of node.data.matchAll(/\S+/g)) {
           const rects = rectsOf(node, word.index, word.index + word[0].length);
-          if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
+          if (unbreakable(word[0]) && rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
             problems.push(`"${name}": the word "${word[0]}" is broken`);
           }
         }
@@ -299,4 +301,4 @@ export const layoutProblems = (page: Page) =>
       }
     }
     return problems;
-  });
+  }, mayBreak);
