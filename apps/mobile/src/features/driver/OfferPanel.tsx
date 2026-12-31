@@ -76,7 +76,13 @@ export function OfferPanel({ request, offer, onOfferElapsed, draft }: OfferPanel
   const ended = offer && offer.status !== 'accepted' ? endedMessage[offer.status] : null;
   return (
     <View style={styles.stack}>
-      {ended ? <Notice text={ended} /> : null}
+      {/* A line, not a card: more would push the Offer button under the footer of a small phone. */}
+      {ended && request ? (
+        <Text variant="bodyStrong" accessibilityLiveRegion="polite">
+          {ended}
+        </Text>
+      ) : null}
+      {ended && !request ? <Notice text={ended} /> : null}
       {request ? <CounterOffer request={request} draft={draft} /> : null}
     </View>
   );
@@ -188,6 +194,9 @@ function CounterOffer({ request, draft }: { request: NearbyRequest; draft: Offer
       />
       <Text variant="caption" tone="muted">
         {t.otherAmount}
+      </Text>
+      <Text variant="caption" tone="muted">
+        {t.fareRange(minFare, maxFare)}
       </Text>
       <FareStepper fare={fare} min={minFare} max={maxFare} onChange={setCounter} />
     </View>

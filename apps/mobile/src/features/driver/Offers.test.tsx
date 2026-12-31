@@ -230,13 +230,20 @@ describe('sending an offer', () => {
     );
     expect(pinned()).toHaveLength(1);
 
-    // Read in this order: the amounts, the button that sends one, any other amount, the route.
+    // Read in this order: the amounts, the button that sends one, any other amount with the
+    // range it must be in, the route.
     const content = within(screen.getByTestId('map-sheet-content'));
     expect(
       content
-        .getAllByText(/^(Or counter-offer|Offer 65|Other amount|Pickup)$/)
+        .getAllByText(/^(Or counter-offer|Offer 65|Other amount|Allowed range.*|Pickup)$/)
         .map((text) => text.props.children),
-    ).toEqual(['Or counter-offer', 'Offer 65', 'Other amount', 'Pickup']);
+    ).toEqual([
+      'Or counter-offer',
+      'Offer 65',
+      'Other amount',
+      'Allowed range: 58 to 70\u00a0TND',
+      'Pickup',
+    ]);
   });
 
   it('says the request is gone on 409', async () => {

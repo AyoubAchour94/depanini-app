@@ -211,6 +211,8 @@ interface ApiState {
   email?: string;
   /** Everyone is called `UNBROKEN_NAME`. */
   unbrokenNames?: boolean;
+  /** The driver's offer on the nearby request was declined. */
+  declined?: boolean;
   /** The fares of the offers the driver app sent. */
   sent?: number[];
 }
@@ -272,7 +274,9 @@ async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) 
       return json(route, { online: true, updatedAt: new Date().toISOString() });
     }
     if (pathname === '/driver/requests/nearby') return json(route, [nearby]);
-    if (pathname === '/driver/offers/active') return json(route, []);
+    if (pathname === '/driver/offers/active') {
+      return json(route, state.declined ? [{ ...offer, status: 'declined' }] : []);
+    }
     if (pathname === '/driver/job/complete') {
       state.job = null;
       return json(route, paid);
@@ -592,6 +596,14 @@ for (const app of ['customer', 'driver'] as const) {
             .toHaveCSS('-webkit-line-clamp', 'none');
           await page.getByRole('button', { name: /Avenue Habib/ }).click();
           await checkOfferFirstView(page, code, state, where('offer'));
+          // The same after the customer declined an offer: the notice takes no room from them.
+          state.declined = true;
+          await open();
+          await page.getByRole('switch').click();
+          await page.getByRole('button', { name: /Avenue Habib/ }).click();
+          await expect(text(driver.offerDeclined)).toBeVisible();
+          await checkOfferFirstView(page, code, state, where('offer-declined'));
+          state.declined = false;
           // The same request again, at normal text and nothing picked.
           await open();
           await page.getByRole('switch').click();

@@ -129,9 +129,6 @@ export function RequestDetailsScreen({ id }: { id: string }) {
                 </View>
               </View>
               <WidestWord words={wordsOf(title)} variant="title" onWidth={setTitleWord} />
-              <Text variant="caption" tone="muted">
-                {t.fareRange(request.minFare, request.maxFare)}
-              </Text>
               {offerPanel}
               <View style={[styles.route, { borderColor: theme.color.line }]}>
                 <Place
