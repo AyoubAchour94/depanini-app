@@ -160,11 +160,50 @@ test('where Apple is not available, the password is enough and the app says what
   }
 });
 
+test('where Apple is not available, an account with only Apple is asked twice', async ({
+  browser,
+}) => {
+  const email = relay('apple-only');
+  const { context, page } = await openSignIn(browser);
+  try {
+    await useNewAccount(await openApple(page), email);
+    await expect(field(page, 'Full name')).toHaveValue(PROFILE.fullName);
+    await field(page, 'Phone').fill(PROFILE.phone);
+    await button(page, 'Continue').click();
+    await expect(button(page, 'Account')).toBeVisible();
+    await withoutApple(page, 'Account');
+    await button(page, 'Account').click();
+    await button(page, 'Delete account').click();
+    await expect(page.getByText(/Depanini will stay in the list of apps/)).toBeVisible();
+
+    const deletions = watchDeletions(page);
+    const questions: string[] = [];
+    page.once('dialog', (dialog) => {
+      questions.push(dialog.message());
+      void dialog.dismiss();
+    });
+    await button(page, 'Delete my account').click();
+    await expect(button(page, 'Delete my account')).toBeEnabled();
+    expect(questions).toEqual([expect.stringContaining('Are you sure?')]);
+    expect(deletions).toEqual([]);
+    expect(await userExists(email)).toBe(true);
+
+    page.once('dialog', (dialog) => void dialog.accept());
+    await button(page, 'Delete my account').click();
+    await expect(button(page, 'Continue with Google')).toBeVisible();
+    expect(deletions).toHaveLength(1);
+    expect(await userExists(email)).toBe(false);
+  } finally {
+    await context.close();
+  }
+});
+
 /**
  * Reloads the app as a phone without Apple sign-in. With the emulator, web always offers it, so
  * this makes the "never on Android" rule of src/auth/apple.ts apply to web in the served bundle.
+ * `ready` is a button of the screen that opens then.
  */
-async function withoutApple(page: Page) {
+async function withoutApple(page: Page, ready = 'Continue with Google') {
   let replaced = 0;
   await page.route(/\.bundle\?/, async (route) => {
     const response = await route.fetch();
@@ -178,7 +217,7 @@ async function withoutApple(page: Page) {
     await route.fulfill({ response, body });
   });
   await page.reload();
-  await expect(button(page, 'Continue with Google')).toBeVisible({ timeout: 120_000 });
+  await expect(button(page, ready)).toBeVisible({ timeout: 120_000 });
   expect(replaced, 'src/auth/apple.ts found in the bundle').toBe(1);
   await expect(button(page, 'Continue with Apple')).toHaveCount(0);
 }

@@ -8,6 +8,8 @@
     "subtitle": "This permanently deletes your account and your customer and driver details, in both Depanini apps. It can't be undone.",
     "confirm": "Delete my account",
     "keep": "Keep my account",
+    "askAgainTitle": "Are you sure?",
+    "askAgainMessage": "Your account will be deleted right away. You can't get it back.",
     "passwordPlaceholder": "Enter your password to confirm",
     "failed": "Could not delete your account. Check your connection and try again.",
     "wrongPassword": "Password is incorrect.",

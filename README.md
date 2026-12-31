@@ -221,7 +221,8 @@ Then point both sides at it (both lines are in the `.env.example` files):
 Remove those lines to use the real `depanini-dev` project.
 
 Only development bundles (`expo start`, `pnpm share`, development builds) use the emulator. A
-release build ignores the mobile variables, so setting one by mistake in EAS does nothing.
+release build ignores the mobile variables, so setting one by mistake in EAS does nothing. The same
+goes for the admin app: only its dev server uses `VITE_AUTH_EMULATOR_URL`, a build leaves it out.
 
 ### End-to-end flow check
 
@@ -342,7 +343,8 @@ window: a new and a returning user, a password account with the same email, a
 closed, blocked or offline window, and the button in every language and theme.
 `e2e/web/apple-sign-in.spec.ts` does the same for Apple, with a "Hide My Email" address, and
 checks that closing the window or using another Apple Account deletes nothing, also for an account
-that has a password too, and deletes one where Apple isn't available. Both specs check that a
+that has a password too, and deletes one where Apple isn't available (an account with only Apple
+is asked to confirm a second time there). Both specs check that a
 refused account leaves no Firebase user behind.
 
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
@@ -537,7 +539,10 @@ Already configured in `app.config.ts`:
   set at runtime from `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN`.
 - **Firebase**: `@react-native-firebase/{app,auth,messaging}` plugins, and
   `expo-build-properties` with `useFrameworks: "dynamic"` on iOS (required by
-  React Native Firebase's Swift Package Manager setup).
+  React Native Firebase's Swift Package Manager setup) and `kotlinVersion` 2.4 on Android,
+  which its Firebase SDK needs and Expo SDK 58 doesn't have by default. `firebase` is pinned to
+  the exact version `@react-native-firebase/app` depends on: move them together, or web gets two
+  copies of `@firebase/app` and sign-in breaks.
 - **Google sign-in**: the `@react-native-google-signin/google-signin` plugin, with the
   variant's iOS URL scheme when its `GoogleService-Info.plist` has one (§3), and its iOS SDK
   from Swift Package Manager like Firebase's.

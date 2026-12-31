@@ -74,8 +74,9 @@ export async function api(token: string, method: string, path: string, body?: ob
 }
 
 /** The sign-in screen in a fresh browser, in English. */
-export async function openSignIn(browser: Browser) {
+export async function openSignIn(browser: Browser, userAgent?: string) {
   const context = await browser.newContext({
+    userAgent,
     locale: 'en-US',
     viewport: { width: 390, height: 844 },
   });
