@@ -12,7 +12,7 @@ import { Num } from '@/ui/Num';
 import { RoundButton } from '@/ui/RoundButton';
 import { Text } from '@/ui/Text';
 import { WidestWord } from '@/ui/WidestWord';
-import { unbroken } from '@/ui/lineBreaks';
+import { unbroken, wordsOf } from '@/ui/lineBreaks';
 
 import { useRequestStrings } from './strings';
 import { truckTypeLabel } from './truck';
@@ -27,15 +27,19 @@ export function AssignedDriver({ request }: { request: TowRequest }) {
   const { t: tr } = useTranslation();
   const theme = useTheme();
   const { driver, agreedFare } = request;
-  // The plate's width: where the call button leaves less, the button moves under it.
+  // The widths of the plate and of the name's widest word: where the call button leaves
+  // less, the button moves under them.
   const [plateWidth, setPlateWidth] = useState(0);
+  const [nameWidth, setNameWidth] = useState(0);
   if (!driver) return null;
   return (
     <View style={{ gap: theme.space[3] }}>
       <View style={styles.row}>
         <Avatar name={driver.fullName} size={56} />
-        <View style={[styles.who, { minWidth: plateWidth + PLATE_SIDES }]}>
-          <Text variant="bodyStrong">{driver.fullName}</Text>
+        <View style={[styles.who, { flexBasis: Math.max(nameWidth, plateWidth + PLATE_SIDES) }]}>
+          <Text variant="bodyStrong" style={styles.name}>
+            {driver.fullName}
+          </Text>
           <Text tone="muted">{truckTypeLabel(tr, driver.truckType)}</Text>
           {driver.plateNumber ? (
             <View
@@ -62,6 +66,7 @@ export function AssignedDriver({ request }: { request: TowRequest }) {
           </RoundButton>
         ) : null}
       </View>
+      <WidestWord words={wordsOf(driver.fullName)} variant="bodyStrong" onWidth={setNameWidth} />
       {driver.plateNumber ? (
         <WidestWord
           words={[unbroken(driver.plateNumber)]}
@@ -91,7 +96,10 @@ const PLATE_SIDES = 2 * (PLATE_BORDER + PLATE_PADDING) + 1; // 1: a width measur
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14 },
-  who: { flex: 1, gap: 2, alignItems: 'flex-start' },
+  // Up to the whole row, where a longer word breaks.
+  who: { flexGrow: 1, flexShrink: 1, maxWidth: '100%', gap: 2, alignItems: 'flex-start' },
+  // Shrunk to its text, a box is otherwise as wide as the longest word.
+  name: { maxWidth: '100%' },
   plate: {
     borderWidth: PLATE_BORDER,
     paddingHorizontal: PLATE_PADDING,

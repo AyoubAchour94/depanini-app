@@ -4,16 +4,36 @@ import type { ReactElement } from 'react';
 import { ScrollView, View, type ViewProps } from 'react-native';
 import { I18nextProvider } from 'react-i18next';
 
-import { signIn } from '@/auth/firebase-auth';
+import { DeleteAccountScreen } from '@/features/account/DeleteAccountScreen';
+import {
+  reauthenticate,
+  sendPasswordReset,
+  signIn,
+  signInWithGoogle,
+  signUp,
+} from '@/auth/firebase-auth';
 import { i18n } from '@/i18n';
 import { createTestQueryClient } from '@/test/queryClient';
 import { renderWithI18n } from '@/test/render';
 
 import { AuthLayout, Notice } from './AuthLayout';
+import { ForgotPasswordScreen } from './ForgotPasswordScreen';
 import { SignInScreen } from './SignInScreen';
+import { SignUpScreen } from './SignUpScreen';
 
-jest.mock('@/auth/AuthProvider', () => ({ useAuth: () => ({ status: 'signed-out' }) }));
-jest.mock('@/auth/firebase-auth', () => ({ signIn: jest.fn(async () => {}) }));
+let mockAuth: object = { status: 'signed-out' };
+jest.mock('@/auth/AuthProvider', () => ({ useAuth: () => mockAuth }));
+jest.mock('@/auth/apple', () => ({ isAppleSignInAvailable: () => false }));
+jest.mock('@/auth/google', () => ({ isGoogleSignInAvailable: () => true }));
+jest.mock('@/auth/firebase-auth', () => ({
+  signIn: jest.fn(async () => {}),
+  signUp: jest.fn(async () => {}),
+  sendPasswordReset: jest.fn(async () => {}),
+  signInWithGoogle: jest.fn(async () => 'done'),
+  reauthenticate: jest.fn(async () => {}),
+  currentUid: () => 'u1',
+  prepareConfirmation: () => {},
+}));
 
 type Done = (x: number, y: number, width: number, height: number) => void;
 
@@ -24,6 +44,7 @@ let scrollTo: jest.SpyInstance;
 beforeEach(() => {
   // Jest lays nothing out. A 400 high frame, scrolled 200 down, with the message above it.
   jest.clearAllMocks(); // The preset's own mocks keep their calls.
+  mockAuth = { status: 'signed-out' };
   tops = { frame: 0, header: -176, alert: -100 };
   scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
   // The preset's mock of View is a class, which the types don't show.
@@ -131,4 +152,63 @@ it('shows the sign-in error again on a second press', async () => {
   await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
   await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
   await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
+});
+
+/** A refusal before the screen can draw the attempt as running, as from a blocked window. */
+const refuse = (code: string) => async () => {
+  throw Object.assign(new Error(), { code });
+};
+
+const withClient = (ui: ReactElement) => (
+  <QueryClientProvider client={createTestQueryClient()}>{ui}</QueryClientProvider>
+);
+
+describe('a refusal that comes back at once', () => {
+  async function pressTwice(button: string) {
+    await fireEvent.press(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
+    await fireEvent.press(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
+  }
+
+  it('is shown again for a password sign-in, but not while typing', async () => {
+    jest.mocked(signIn).mockImplementation(refuse('auth/wrong-password'));
+    await renderWithI18n(withClient(<SignInScreen />));
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'a@example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'secret1');
+    expect(scrollTo).not.toHaveBeenCalled();
+    await pressTwice('Sign in');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'secret12');
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('is shown again for a sign-up', async () => {
+    jest.mocked(signUp).mockImplementation(refuse('auth/email-already-in-use'));
+    await renderWithI18n(withClient(<SignUpScreen />));
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'a@example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'secret1');
+    await fireEvent.changeText(screen.getByLabelText('Confirm password'), 'secret1');
+    await pressTwice('Create account');
+  });
+
+  it('is shown again for a reset link', async () => {
+    jest.mocked(sendPasswordReset).mockImplementation(refuse('auth/too-many-requests'));
+    await renderWithI18n(withClient(<ForgotPasswordScreen />));
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'a@example.com');
+    await pressTwice('Send reset link');
+  });
+
+  it('is shown again for a provider', async () => {
+    jest.mocked(signInWithGoogle).mockImplementation(refuse('auth/popup-blocked'));
+    await renderWithI18n(withClient(<SignInScreen />));
+    await pressTwice('Continue with Google');
+  });
+
+  it('is shown again when deleting the account', async () => {
+    mockAuth = { status: 'signed-in', user: { uid: 'u1' } };
+    jest.mocked(reauthenticate).mockImplementation(refuse('auth/wrong-password'));
+    await renderWithI18n(withClient(<DeleteAccountScreen />));
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'secret1');
+    await pressTwice('Delete my account');
+  });
 });

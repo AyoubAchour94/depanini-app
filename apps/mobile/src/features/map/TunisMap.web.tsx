@@ -2,21 +2,21 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 
 import { TUNIS_CENTER } from '@depanini/shared';
 import mapboxgl from 'mapbox-gl';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useTheme } from '@/theme/theme';
 
 import { mapStyleUrl } from './map-style';
 import { markerColors } from './marker-colors';
-import {
-  FIT_MAX_ZOOM,
-  fitPadding,
-  markerIdsKey,
-  ORNAMENT_TOP,
-  type TunisMapProps,
-} from './map-props';
+import { FIT_MAX_ZOOM, ORNAMENT_TOP, type TunisMapProps } from './map-props';
+import { RecenterButton } from './RecenterButton';
+import { useMarkerFit } from './useMarkerFit';
 
 const DEFAULT_ZOOM = 14;
+/** Mapbox GL stacks the logo and the attribution: this many px of height. */
+const LOGO_HEIGHT = 68;
+/** A double click that starts on the re-center button ends on the map within this (ms). */
+const DOUBLE_CLICK_MS = 500;
 
 function createMarkerElement(): HTMLDivElement {
   const el = document.createElement('div');
@@ -44,6 +44,7 @@ export function TunisMap({
   markers,
   fitToMarkers,
   fitInsetBottom,
+  recenterButton,
   ornamentOffset = 0,
 }: TunisMapProps) {
   const theme = useTheme();
@@ -137,30 +138,91 @@ export function TunisMap({
     }
   }, [markers, accessToken, theme]);
 
-  // Fit only when ids are added or removed; read the coordinates through a ref.
-  const latestMarkers = useRef(markers);
+  // Mapbox GL only follows the window's size, not its container's (a header that hides
+  // after the map is created, say): tell it, or it draws and fits for the old one.
+  const [size, setSize] = useState<{ width: number; height: number }>();
+  const mapHeight = size?.height;
   useEffect(() => {
-    latestMarkers.current = markers;
+    const element = container.current;
+    if (!element) return;
+    const measure = () => {
+      // A screen out of view has no size: keep the last one.
+      if (!element.clientWidth || !element.clientHeight) return;
+      map.current?.resize();
+      const { clientWidth: width, clientHeight: height } = element;
+      setSize((old) => (old?.width === width && old.height === height ? old : { width, height }));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [accessToken]);
+
+  const { onUserMove, recenter } = useMarkerFit({
+    markers,
+    // Not before the map has a height: the margins for it are unknown, and Mapbox GL
+    // refuses a fit whose padding does not fit.
+    enabled: fitToMarkers && mapHeight !== undefined,
+    insetBottom: fitInsetBottom,
+    mapWidth: size?.width,
+    mapHeight,
+    ornamentTop: ORNAMENT_TOP + ornamentOffset,
+    logoHeight: LOGO_HEIGHT,
+    recenterButton,
+    fit: (box, padding, atOnce) => {
+      const { west, south, east, north } = box;
+      map.current?.fitBounds(
+        [
+          [west, south],
+          [east, north],
+        ],
+        { padding, maxZoom: FIT_MAX_ZOOM, ...(atOnce && { animate: false }) },
+      );
+      return { box, maxZoom: FIT_MAX_ZOOM };
+    },
   });
-  const idsKey = markerIdsKey(markers);
+  // When the re-center button was pressed: it is gone for the second click of a double click.
+  const pressedAt = useRef(-Infinity);
   useEffect(() => {
-    const points = latestMarkers.current ?? [];
-    if (!fitToMarkers || points.length === 0) return;
-    const lngs = points.map((m) => m.coordinate.longitude);
-    const lats = points.map((m) => m.coordinate.latitude);
-    map.current?.fitBounds(
-      [
-        [Math.min(...lngs), Math.min(...lats)],
-        [Math.max(...lngs), Math.max(...lats)],
-      ],
-      { padding: fitPadding(fitInsetBottom), maxZoom: FIT_MAX_ZOOM },
-    );
-  }, [idsKey, fitToMarkers, fitInsetBottom, accessToken]);
+    const instance = map.current;
+    if (!instance) return;
+    // Only gestures carry an original event; the camera moves made here don't.
+    const onGesture = (e: object) => {
+      if ('originalEvent' in e && e.originalEvent) onUserMove();
+    };
+    // Mapbox GL starts a mouse wheel's zoom without that event: take the wheel itself.
+    const onWheel = (e: { originalEvent: WheelEvent }) => {
+      if (e.originalEvent.deltaY) onUserMove();
+    };
+    const onDoubleClick = (e: { preventDefault: () => void }) => {
+      if (Date.now() - pressedAt.current < DOUBLE_CLICK_MS) e.preventDefault();
+    };
+    instance.on('dragstart', onGesture);
+    instance.on('zoomstart', onGesture);
+    instance.on('wheel', onWheel);
+    instance.on('dblclick', onDoubleClick);
+    return () => {
+      instance.off('dragstart', onGesture);
+      instance.off('zoomstart', onGesture);
+      instance.off('wheel', onWheel);
+      instance.off('dblclick', onDoubleClick);
+    };
+  }, [accessToken, onUserMove]);
 
   return (
     <>
       <style>{`.mapboxgl-ctrl-top-left,.mapboxgl-ctrl-top-right{top:${ORNAMENT_TOP + ornamentOffset}px}`}</style>
       <div ref={container} style={{ position: 'absolute', inset: 0, zIndex: 0 }} />
+      {recenter ? (
+        <RecenterButton
+          {...recenter}
+          onPress={() => {
+            pressedAt.current = Date.now();
+            recenter.onPress();
+          }}
+        />
+      ) : null}
     </>
   );
 }

@@ -154,6 +154,7 @@ export function JobScreen() {
       markers={markers}
       fitToMarkers
       fitInsetBottom={(windowHeight - CONTROLS_CLEARANCE) * jobSnap}
+      recenterButton
       // The banner is taller than a round button: the Mapbox logo and attribution sit under it.
       ornamentOffset={NAV_BANNER_EXTRA}
       pill={
@@ -183,6 +184,8 @@ export function JobScreen() {
             <Button
               title={next ? t.nextStep[stage] : t.droppedOffCash(agreedFare)}
               size="big"
+              // The next step takes this one's place as soon as the server answers.
+              action={next ?? 'complete'}
               loading={advance.isPending || complete.isPending}
               disabled={busy}
               onPress={() => void onNext()}

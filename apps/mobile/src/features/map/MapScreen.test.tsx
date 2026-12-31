@@ -22,6 +22,18 @@ async function renderScreen(props: ComponentProps<typeof MapScreen> = {}) {
   );
 }
 
+const mockTunisMap = jest.fn();
+jest.mock('./TunisMap', () => {
+  const { TunisMap } = jest.requireActual('./TunisMap');
+  return {
+    TunisMap: (props: object) => {
+      mockTunisMap(props);
+      return <TunisMap {...props} />;
+    },
+  };
+});
+const mockMapProps = () => mockTunisMap.mock.lastCall![0] as { fitInsetBottom?: number };
+
 describe('MapScreen', () => {
   afterEach(() => {
     env.mapboxAccessToken = undefined;
@@ -110,5 +122,25 @@ describe('MapScreen', () => {
     await renderScreen({ children: <Text>Over the map</Text> });
 
     expect(await screen.findByText('Over the map')).toBeOnTheScreen();
+  });
+
+  it('fits the map above the sheet as it is drawn, not as the screen asked', async () => {
+    env.mapboxAccessToken = 'pk.test';
+    await renderScreen({
+      fitInsetBottom: 494,
+      topStart: <Text>Back</Text>,
+      sheet: { children: <Text>Job</Text>, snapPoints: ['74%'] },
+    });
+    expect(mockMapProps().fitInsetBottom).toBe(494);
+
+    // A tall banner: the sheet has 736 - 176 - 20 = 540px, of which 74%.
+    await fireEvent(screen.getByTestId('map-top-row'), 'layout', {
+      nativeEvent: { layout: { height: 176 } },
+    });
+    await fireEvent(screen.getByTestId('map-sheet'), 'layout', {
+      nativeEvent: { layout: { height: 736 } },
+    });
+
+    expect(mockMapProps().fitInsetBottom).toBe(400);
   });
 });

@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import { useTranslation } from '@/i18n';
 import { useTheme } from '@/theme/theme';
-import { DirectionalGlyph } from '@/ui/DirectionalGlyph';
+import { BackArrow } from '@/ui/BackArrow';
 import { RoundButton } from '@/ui/RoundButton';
 import { Text } from '@/ui/Text';
 
@@ -11,9 +11,7 @@ export function BackButton({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation();
   return (
     <RoundButton accessibilityLabel={t('common:back')} onPress={onPress}>
-      <DirectionalGlyph variant="title" style={{ lineHeight: 30 }}>
-        ‹
-      </DirectionalGlyph>
+      <BackArrow />
     </RoundButton>
   );
 }

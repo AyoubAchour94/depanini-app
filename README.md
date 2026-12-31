@@ -334,7 +334,11 @@ every language, on the small phone at normal and larger text
 (`e2e/web/large-text-screens.spec.ts`). They also catch a word broken in two,
 a line cut short, text outside its box or under the bottom sheet, a label
 against the sides of its button, a price or plate split over two lines, and a
-stepper button against its fare. It answers the API in the browser, so it needs
+stepper button against its fare. On the offer screen it also checks what shows
+before anything is dragged or scrolled (the fare, both addresses, the
+counter-offer amounts, their button and Accept, which stays put), with long
+addresses too, and it repeats the screens that name
+someone with a 45-letter name that has no space. It answers the API in the browser, so it needs
 only the two web apps and the Auth emulator, and `E2E_SHOTS_DIR` makes it write
 a screenshot of each screen.
 
@@ -350,6 +354,21 @@ refused account leaves no Firebase user behind.
 `e2e/web/sign-in-errors.spec.ts` presses "Sign in" twice with a wrong password on a small phone
 with large text, in every language, and checks that the error is brought into view both times. It
 needs only the customer web app and the Auth emulator.
+
+`e2e/web/map-recenter.spec.ts` drags the map of the customer's live trip on a small phone, moves
+the truck away and taps the re-center button, in French and Arabic. It also double-clicks the button
+and zooms with the mouse wheel. It answers the API and its
+socket in the browser, so it needs only the customer web app and the Auth emulator.
+
+`e2e/web/forgot-password.spec.ts` leaves a field empty and loses the connection on the sign-in
+forms, on a small phone at normal and large text in every language: each is said at once, and a
+reset link asked for offline is not sent later. It needs the customer web app and the Auth emulator.
+
+`e2e/web/double-tap.spec.ts` taps a button and then the same point again once the server has
+answered and another button is there, for each place where that second tap would cost something
+(the offer screen, the job's steps, the customer's offers, sending a request, paying). The second
+tap does nothing; a later one works. It answers the API in the browser, so it needs only the two
+web apps and the Auth emulator.
 
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
 for each variant. `pnpm share both` provides that on the default ports

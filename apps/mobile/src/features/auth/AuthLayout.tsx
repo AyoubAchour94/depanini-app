@@ -25,6 +25,11 @@ export interface AuthLayoutProps {
    * that would take the field away from whoever is typing in it.
    */
   typingError?: string;
+  /**
+   * When what `error` answers was submitted (a mutation's `submittedAt`), so that a refusal
+   * that comes back at once, with the same text, is brought into view again.
+   */
+  attempt?: number;
   /** The screen has no navigation header, so it keeps clear of the status bar itself. */
   bare?: boolean;
   /** The one next action, pinned at the bottom with any secondary links under it. */
@@ -42,6 +47,7 @@ export function AuthLayout({
   subtitle,
   error,
   typingError,
+  attempt,
   bare,
   action,
   children,
@@ -98,7 +104,12 @@ export function AuthLayout({
               <Notice tone="warning" text={tr('auth:signInUnavailable', { reason: unavailable })} />
             ) : null}
             {typingError || error ? (
-              <Notice tone="danger" text={typingError || error!} arrival={error ?? ''} />
+              <Notice
+                tone="danger"
+                text={typingError || error!}
+                arrival={error ?? ''}
+                attempt={attempt}
+              />
             ) : null}
             {children ? <View style={{ gap: t.space[4] }}>{children}</View> : null}
           </Reveal>
@@ -125,23 +136,26 @@ export function AuthLayout({
 
 /**
  * A tinted message box, announced by screen readers. In an `AuthLayout`, each new `arrival` (by
- * default, a danger's text) is brought into view; focus stays where it is.
+ * default, a danger's text), and the same one after a new `attempt`, is brought into view; focus
+ * stays where it is.
  */
 export function Notice({
   tone,
   text,
   arrival = tone === 'danger' ? text : '',
+  attempt,
 }: {
   tone: 'danger' | 'warning';
   text: string;
   arrival?: string;
+  attempt?: number;
 }) {
   const t = useTheme();
   const reveal = useContext(Reveal);
   const box = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => {
     if (arrival && box.current) reveal?.(box.current);
-  }, [arrival, reveal]);
+  }, [arrival, attempt, reveal]);
   return (
     <View
       ref={box}

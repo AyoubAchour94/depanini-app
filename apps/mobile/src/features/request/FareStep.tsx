@@ -178,6 +178,8 @@ export function FareStep({ onCreated, onAlreadyOpen, onNoProfile, onBack }: Fare
             <Button
               size="big"
               title={t.sendRequestFor(fare)}
+              // "Next", on the step before, is in this very place.
+              action="send-request"
               loading={create.isPending}
               onPress={submit}
             />

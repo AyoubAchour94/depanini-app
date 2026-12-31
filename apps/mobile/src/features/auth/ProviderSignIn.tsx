@@ -51,7 +51,11 @@ export function ProviderSignIn({ showTerms }: ProviderSignInProps) {
         <View style={line} />
       </View>
       {provider.error && provider.method ? (
-        <Notice tone="danger" text={providerErrorMessage(provider.method, provider.error)} />
+        <Notice
+          tone="danger"
+          text={providerErrorMessage(provider.method, provider.error)}
+          attempt={provider.submittedAt}
+        />
       ) : null}
       {apple ? <AppleButton title={tr('auth:continueWithApple')} {...button('apple')} /> : null}
       {google ? <GoogleButton title={tr('auth:continueWithGoogle')} {...button('google')} /> : null}

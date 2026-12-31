@@ -21,6 +21,7 @@ import { ChoiceField } from '@/ui/ChoiceField';
 import { Divider } from '@/ui/Divider';
 import { Pill } from '@/ui/Pill';
 import { CenterState, PlainScreen } from '@/ui/PlainScreen';
+import { CONTROLS_CLEARANCE } from '@/ui/sheet-snap';
 import { Text } from '@/ui/Text';
 
 import { AssignedDriver } from './AssignedDriver';
@@ -114,7 +115,8 @@ export function ActiveRequestScreen() {
         },
       );
     };
-    const sheetTop = Math.min(SHEET_SNAPS[0], windowHeight * 0.6);
+    // The sheet's first snap as `MapSheet` draws it: it stops under the top controls.
+    const sheetHeight = Math.min(SHEET_SNAPS[0], windowHeight - CONTROLS_CLEARANCE);
     const pillLabel = open
       ? t.pillOpen(
           live ? t.live : t.reconnecting,
@@ -133,7 +135,8 @@ export function ActiveRequestScreen() {
             : tripMarkers(current)
         }
         fitToMarkers
-        fitInsetBottom={sheetTop}
+        fitInsetBottom={sheetHeight}
+        recenterButton
         topStart={<BackButton onPress={goHome} />}
         pill={
           <View accessibilityLiveRegion="polite">

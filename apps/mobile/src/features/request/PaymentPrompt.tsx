@@ -99,6 +99,7 @@ export function PaymentPrompt({
         <>
           <Button
             title={t.paidYes}
+            action="confirm-payment"
             loading={confirm.isPending}
             disabled={busy}
             onPress={() => confirm.mutate(request.id, { onError })}

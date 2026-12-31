@@ -23,7 +23,10 @@ import { useDriverStrings } from './strings';
 
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-/** Snap points of the sheet: the route, the chips, the stepper and the buttons fit at the first. */
+/**
+ * Snap points of the sheet. At the first, a phone of 640px shows the fare, both
+ * addresses, the counter-offer amounts, their button and Accept.
+ */
 const DETAIL_SNAPS = [610, 'full'] as const;
 
 /**
@@ -104,6 +107,7 @@ export function RequestDetailsScreen({ id }: { id: string }) {
         markers={markers}
         fitToMarkers
         fitInsetBottom={firstSnap}
+        recenterButton
         topStart={<BackButton onPress={goBack} />}
         pill={
           remaining === null ? undefined : <Pill label={t.timeLeft(formatRemaining(remaining))} />
@@ -111,24 +115,50 @@ export function RequestDetailsScreen({ id }: { id: string }) {
         sheet={{
           snapPoints: [firstSnap, 'full'],
           children: (
-            <View style={{ gap: theme.space[4] }}>
+            <View style={{ gap: theme.space[1] }}>
               <View style={styles.header}>
                 <View style={[styles.headerText, { minWidth: titleWord }]}>
-                  <Text variant="title">{title}</Text>
-                  <Text tone="muted">{t.towDistance(request.distanceM)}</Text>
-                  <RatingBadge rating={request.customer?.rating} />
+                  <Text variant="heading">{title}</Text>
                 </View>
                 <View style={styles.fare}>
                   <Text variant="caption" tone="muted">
                     {t.customerFare}
                   </Text>
-                  <Num size="display" value={request.proposedFare} unit="TND" />
+                  {/* Four digits are set smaller, to stay beside the title and on one line. */}
+                  <Num
+                    size={request.proposedFare >= 1000 ? 'figure' : 'display'}
+                    value={request.proposedFare}
+                    unit="TND"
+                  />
                 </View>
               </View>
-              <WidestWord words={wordsOf(title)} variant="title" onWidth={setTitleWord} />
-              <Text variant="caption" tone="muted">
-                {t.fareRange(request.minFare, request.maxFare)}
-              </Text>
+              <WidestWord words={wordsOf(title)} variant="heading" onWidth={setTitleWord} />
+              <View style={styles.meta}>
+                <RatingBadge rating={request.customer?.rating} />
+                <Text variant="caption" tone="muted">
+                  {t.towDistance(request.distanceM)}
+                </Text>
+              </View>
+              {/* Nobody accepts a tow without knowing from where to where: one line each, up here. */}
+              <View
+                testID="route-summary"
+                style={[styles.summary, { borderColor: theme.color.line }]}
+              >
+                <Stop
+                  label={t.pickupLabel}
+                  address={shortAddress(request.pickup.address)}
+                  dot={theme.color.map.pickup}
+                  line="down"
+                />
+                <Stop
+                  label={t.dropoffLabel}
+                  address={shortAddress(request.dropoff.address)}
+                  dot={theme.color.map.dropoff}
+                  square
+                  line="up"
+                />
+              </View>
+              {offerPanel}
               <View style={[styles.route, { borderColor: theme.color.line }]}>
                 <Place
                   label={t.pickupLabel}
@@ -143,7 +173,6 @@ export function RequestDetailsScreen({ id }: { id: string }) {
                 />
               </View>
               {request.note ? <Text tone="muted">{request.note}</Text> : null}
-              {offerPanel}
             </View>
           ),
           footer: <OfferActions request={request} offer={offer} draft={draft} />,
@@ -153,28 +182,61 @@ export function RequestDetailsScreen({ id }: { id: string }) {
   );
 }
 
-function Place({
-  label,
-  address,
-  dot,
-  square,
-}: {
+interface PlaceProps {
   label: string;
   address: string;
   dot: string;
   square?: boolean;
-}) {
+}
+
+/**
+ * One end of the route on a single line, cut if long; screen readers get its label and all of it.
+ * `line` joins its marker to the other end's, so that the order shows without colour.
+ */
+function Stop({ label, address, dot, square, line }: PlaceProps & { line: 'up' | 'down' }) {
+  const theme = useTheme();
+  return (
+    <View
+      accessible
+      role="group"
+      accessibilityLabel={[label, address].join(', ')}
+      style={styles.place}
+    >
+      <View style={styles.rail}>
+        <View
+          testID={`route-line-${line}`}
+          style={[
+            styles.line,
+            line === 'up' ? styles.lineUp : styles.lineDown,
+            { backgroundColor: theme.color.muted },
+          ]}
+        />
+        <Marker dot={dot} square={square} />
+      </View>
+      {/* `auto`: the cut is at the end of the address, whichever way it reads. */}
+      <Text variant="bodyStrong" numberOfLines={1} {...{ dir: 'auto' }} style={styles.placeText}>
+        {address}
+      </Text>
+    </View>
+  );
+}
+
+function Place({ label, address, dot, square }: PlaceProps) {
   return (
     <View style={styles.place}>
-      <View style={[styles.marker, { backgroundColor: dot, borderRadius: square ? 2 : 6 }]} />
+      <Marker dot={dot} square={square} />
       <View style={styles.placeText}>
         <Text variant="caption" tone="muted">
           {label}
         </Text>
-        <Text variant="bodyStrong">{shortAddress(address)}</Text>
+        <Text variant="bodyStrong">{address}</Text>
       </View>
     </View>
   );
+}
+
+function Marker({ dot, square }: { dot: string; square?: boolean }) {
+  return <View style={[styles.marker, { backgroundColor: dot, borderRadius: square ? 2 : 6 }]} />;
 }
 
 const styles = StyleSheet.create({
@@ -183,10 +245,18 @@ const styles = StyleSheet.create({
   wide: { alignSelf: 'stretch', gap: 12 },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
   // Its share keeps the title from being squeezed into a column: a fare that leaves less moves under.
-  headerText: { flexGrow: 1, flexShrink: 1, flexBasis: '56%', gap: 2 },
+  headerText: { flexGrow: 1, flexShrink: 1, flexBasis: '52%' },
   fare: { alignItems: 'flex-end', marginStart: 'auto' },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
+  summary: { borderTopWidth: 1, paddingTop: 8, gap: 4 },
   route: { borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 14, gap: 12 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   marker: { width: 12, height: 12 },
-  placeText: { flex: 1 },
+  // As tall as its row, for the line to run to the row's edge and, across the gap, to the other.
+  rail: { alignSelf: 'stretch', justifyContent: 'center' },
+  line: { position: 'absolute', start: 5.5, width: 1 },
+  lineDown: { top: '50%', bottom: -4 },
+  lineUp: { top: 0, bottom: '50%' },
+  // No minimum width, or a line that is cut would be as wide as all of its text.
+  placeText: { flex: 1, minWidth: 0 },
 });

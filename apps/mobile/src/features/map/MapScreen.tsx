@@ -57,6 +57,10 @@ export function MapScreen({
   // and the map's own logo and attribution move down with it.
   const [rowHeight, setRowHeight] = useState(0);
   const extra = rowHeight - CONTROL_HEIGHT;
+  // A screen says what its sheet covers; under a tall top row, or with a tall footer, the
+  // sheet is another height. The map goes by the sheet as drawn.
+  const [restHeight, setRestHeight] = useState<number>();
+  const fitInsetBottom = mapOptions.fitInsetBottom && (restHeight ?? mapOptions.fitInsetBottom);
   const ornamentOffset =
     extra > 0 ? Math.max(extra, mapOptions.ornamentOffset ?? 0) : mapOptions.ornamentOffset;
 
@@ -67,6 +71,7 @@ export function MapScreen({
           <TunisMap
             accessToken={env.mapboxAccessToken}
             {...mapOptions}
+            fitInsetBottom={fitInsetBottom}
             ornamentOffset={ornamentOffset}
           />
           {showPin ? <CenterPin /> : null}
@@ -99,6 +104,7 @@ export function MapScreen({
       {sheet ? (
         <MapSheet
           {...sheet}
+          onRestHeight={setRestHeight}
           topClearance={hasTopRow ? t.space[3] + rowHeight + t.space[2] : undefined}
         />
       ) : null}

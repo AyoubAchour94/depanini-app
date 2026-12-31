@@ -51,6 +51,11 @@ interface MapSheetProps {
   index?: number;
   /** Called when the sheet settles on a snap point, after a drag or an accessibility action. */
   onIndexChange?: (index: number) => void;
+  /**
+   * Called with the height (px) the sheet takes at its lowest snap point, once laid out:
+   * what it covers of the map. Not while the keyboard is up.
+   */
+  onRestHeight?: (height: number) => void;
   /** When it changes the content scrolls back to the top, at any snap point (the content was replaced by something else). */
   scrollResetKey?: string;
   /** Space under the top inset to leave free, when the controls row needs more than usual. */
@@ -81,6 +86,7 @@ export function MapSheet({
   defaultIndex = 0,
   index: controlledIndex,
   onIndexChange,
+  onRestHeight,
   scrollResetKey,
   topClearance,
   testID = 'map-sheet',
@@ -139,6 +145,11 @@ export function MapSheet({
     else height.setValue(target);
     placed.current = true;
   }, [animateTo, height, measured, target]);
+
+  const restHeight = measured && overlap === 0 ? heights[0] : undefined;
+  useEffect(() => {
+    if (restHeight !== undefined) onRestHeight?.(restHeight);
+  }, [restHeight, onRestHeight]);
 
   const heightsRef = useRef(heights);
   const indexRef = useRef(index);

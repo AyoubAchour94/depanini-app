@@ -7,6 +7,11 @@ import type { MapMarker, TunisMapProps } from './map-props';
 import { TunisMap } from './TunisMap.web';
 
 jest.mock('mapbox-gl/dist/mapbox-gl.css', () => ({}), { virtual: true });
+// The button over the map, as the browser draws it.
+jest.mock('react-native', () => jest.requireActual('react-native-web'));
+// The direction module's restart of a native app, which a browser does not have.
+jest.mock('expo', () => ({ reloadAppAsync: jest.fn() }));
+jest.mock('expo-constants', () => ({ __esModule: true, default: {}, ExecutionEnvironment: {} }));
 
 let mockScheme: 'light' | 'dark' = 'light';
 jest.mock('@/theme/theme', () => ({
@@ -28,8 +33,9 @@ interface MockMap {
   setStyle: jest.Mock;
   jumpTo: jest.Mock;
   fitBounds: jest.Mock;
+  resize: jest.Mock;
   remove: jest.Mock;
-  handlers: Record<string, () => void>;
+  handlers: Record<string, (event?: object) => void>;
 }
 interface MockMarker {
   setLngLat: jest.Mock;
@@ -41,7 +47,7 @@ interface MockMarker {
 
 jest.mock('mapbox-gl', () => {
   class Map {
-    handlers: Record<string, () => void> = {};
+    handlers: Record<string, (event?: object) => void> = {};
     options: { style: string };
     styleLoaded = true;
     isStyleLoaded = () => this.styleLoaded;
@@ -52,10 +58,14 @@ jest.mock('mapbox-gl', () => {
     setStyle = jest.fn();
     jumpTo = jest.fn();
     fitBounds = jest.fn();
+    resize = jest.fn();
     remove = jest.fn();
     getCenter = () => ({ lat: 36.8, lng: 10.18 });
-    on = (event: string, handler: () => void) => {
+    on = (event: string, handler: (event?: object) => void) => {
       this.handlers[event] = handler;
+    };
+    off = (event: string) => {
+      delete this.handlers[event];
     };
     constructor(options: { style: string }) {
       this.options = options;
@@ -81,11 +91,27 @@ jest.mock('mapbox-gl', () => {
 });
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>');
+
+// jsdom lays nothing out: the map's size, and what reports a change of it, are given here.
+let mockSize = { width: 0, height: 0 };
+let mockResized: () => void = () => {};
+Object.defineProperties(dom.window.HTMLElement.prototype, {
+  clientWidth: { get: () => mockSize.width },
+  clientHeight: { get: () => mockSize.height },
+});
+class MockResizeObserver {
+  constructor(callback: () => void) {
+    mockResized = callback;
+  }
+  observe = () => {};
+  disconnect = () => {};
+}
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
   HTMLElement: dom.window.HTMLElement,
   IS_REACT_ACT_ENVIRONMENT: true,
+  ResizeObserver: MockResizeObserver,
 });
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- must load after the DOM globals exist
 const { createRoot } = require('react-dom/client') as {
@@ -112,11 +138,22 @@ describe('TunisMap (web)', () => {
     });
   }
 
+  let host: HTMLDivElement;
+  const recenter = () =>
+    host.querySelector<HTMLElement>('[role="button"][aria-label="Recenter the map"]');
+
+  function resize(height: number) {
+    mockSize = { width: 414, height };
+    act(() => mockResized());
+  }
+
   beforeEach(() => {
+    mockSize = { width: 414, height: 736 };
     mockScheme = 'light';
     mockMaps.length = 0;
     mockMarkers.length = 0;
-    root = createRoot(document.createElement('div'));
+    host = document.createElement('div');
+    root = createRoot(host);
   });
 
   afterEach(() => {
@@ -214,7 +251,7 @@ describe('TunisMap (web)', () => {
     expect(fit).toHaveBeenCalledTimes(1);
 
     render({
-      markers: [{ ...pickup, coordinate: { latitude: 36.81, longitude: 10.19 } }],
+      markers: [{ ...pickup, coordinate: { latitude: 36.8002, longitude: 10.1802 } }],
       fitToMarkers: true,
     });
     expect(fit).toHaveBeenCalledTimes(1);
@@ -234,8 +271,170 @@ describe('TunisMap (web)', () => {
     render({ markers: [pickup, truck], fitToMarkers: true, fitInsetBottom: 400 });
 
     expect(mockMaps[0]!.fitBounds).toHaveBeenLastCalledWith(expect.anything(), {
-      padding: { top: 120, right: 60, bottom: 460, left: 60 },
+      padding: { top: 124, right: 60, bottom: 460, left: 60 },
       maxZoom: 15,
     });
+  });
+
+  const route = { markers: [pickup, truck], fitToMarkers: true, fitInsetBottom: 515 };
+  const moved = (latitude: number, longitude: number) => ({
+    ...route,
+    markers: [pickup, { ...truck, coordinate: { latitude, longitude } }],
+  });
+
+  it('resizes the map and fits again when its container changes height, as when a header hides', () => {
+    mockSize = { width: 414, height: 672 };
+    render(route);
+    const map = mockMaps[0]!;
+    map.resize.mockClear();
+    map.fitBounds.mockClear();
+
+    resize(736);
+
+    expect(map.resize).toHaveBeenCalled();
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    expect(map.fitBounds).toHaveBeenLastCalledWith(expect.anything(), {
+      padding: { top: 124, right: 60, bottom: 539, left: 60 },
+      maxZoom: 15,
+    });
+
+    // The same size again (a screen coming back into view) moves nothing.
+    resize(0);
+    resize(736);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it('fits again when a marker drives out of view or the sheet changes height', () => {
+    render(route);
+    const fit = mockMaps[0]!.fitBounds;
+
+    render(moved(36.819, 10.199));
+    expect(fit).toHaveBeenCalledTimes(1);
+
+    render(moved(36.9, 10.2));
+    expect(fit).toHaveBeenCalledTimes(2);
+
+    render({ ...moved(36.9, 10.2), fitInsetBottom: 300 });
+    expect(fit).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['dragstart', 'zoomstart'])(
+    'leaves the map alone after the user moved it (%s), until the route changes',
+    (event) => {
+      render(route);
+      const map = mockMaps[0]!;
+
+      act(() => map.handlers[event]!({ originalEvent: {} }));
+      render(moved(36.9, 10.2));
+      resize(736);
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      render({ ...route, markers: [pickup] });
+      expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('does not take its own camera moves for the user’s', () => {
+    render(route);
+    const map = mockMaps[0]!;
+
+    act(() => map.handlers['zoomstart']!({}));
+    render(moved(36.9, 10.2));
+
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the map to have a height before fitting, so Mapbox never refuses the first fit', () => {
+    mockSize = { width: 0, height: 0 };
+    render(route);
+    expect(mockMaps[0]!.fitBounds).not.toHaveBeenCalled();
+
+    resize(736);
+
+    expect(mockMaps[0]!.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['dragstart', 'zoomstart'])(
+    'offers to re-center after the user moved the map (%s), and follows again when tapped',
+    (event) => {
+      const button = { ...route, recenterButton: true, fitInsetBottom: 340 };
+      render(button);
+      const map = mockMaps[0]!;
+      // Its own camera moves are not the user's.
+      act(() => map.handlers['zoomstart']!({}));
+      expect(recenter()).toBeNull();
+
+      act(() => map.handlers[event]!({ originalEvent: {} }));
+      expect(recenter()).not.toBeNull();
+      // Beside the map's own element, so that a tap on it is no gesture on the map.
+      expect(recenter()!.parentElement!.parentElement).toBe(host);
+
+      const away = [pickup, { ...truck, coordinate: { latitude: 36.9, longitude: 10.3 } }];
+      render({ ...button, markers: away });
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      act(() => recenter()!.click());
+
+      expect(map.fitBounds).toHaveBeenCalledTimes(2);
+      expect(map.fitBounds).toHaveBeenLastCalledWith(
+        [
+          [10.18, 36.8],
+          [10.3, 36.9],
+        ],
+        // At once: a second click on the map would stop a moving camera half way.
+        { padding: { top: 124, right: 76, bottom: 400, left: 60 }, maxZoom: 15, animate: false },
+      );
+      expect(recenter()).toBeNull();
+
+      render(button);
+      expect(map.fitBounds).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it('keeps a truck on a sharp bend of an east-west route above the sheet', () => {
+    const along = (latitude: number, longitude: number) => ({
+      ...route,
+      markers: [pickup, { ...truck, coordinate: { latitude, longitude } }],
+    });
+    render(along(36.83, 10.33));
+    const fit = mockMaps[0]!.fitBounds;
+
+    // South of the fitted box by less than a tenth of its width, more than the margin there.
+    render(along(36.794, 10.3));
+
+    expect(fit).toHaveBeenCalledTimes(2);
+  });
+
+  const moveByUser = () => act(() => mockMaps[0]!.handlers['dragstart']!({ originalEvent: {} }));
+
+  it('takes the mouse wheel for the user’s zoom: Mapbox GL gives that zoom no event', () => {
+    render({ ...route, recenterButton: true, fitInsetBottom: 340 });
+
+    act(() => mockMaps[0]!.handlers['wheel']!({ originalEvent: { deltaY: 0 } }));
+    expect(recenter()).toBeNull();
+
+    act(() => mockMaps[0]!.handlers['wheel']!({ originalEvent: { deltaY: -100 } }));
+    expect(recenter()).not.toBeNull();
+  });
+
+  it('does not zoom for the second click of a double click on the button', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(10_000);
+    render({ ...route, recenterButton: true, fitInsetBottom: 340 });
+    const doubleClick = () => {
+      const event = { preventDefault: jest.fn() };
+      mockMaps[0]!.handlers['dblclick']!(event);
+      return event.preventDefault.mock.calls.length;
+    };
+    expect(doubleClick()).toBe(0);
+
+    moveByUser();
+    act(() => recenter()!.click());
+
+    now.mockReturnValue(10_499);
+    expect(doubleClick()).toBe(1);
+    // A double click on the map later on zooms as ever.
+    now.mockReturnValue(10_500);
+    expect(doubleClick()).toBe(0);
+    now.mockRestore();
   });
 });
