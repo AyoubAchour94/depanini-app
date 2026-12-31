@@ -7,6 +7,8 @@ import { ActiveRequestScreen } from './ActiveRequestScreen';
 import { RequestFlowProvider, useRequestFlow } from './RequestFlowContext';
 import { createTestQueryClient } from '@/test/queryClient';
 import { keepTogether } from '@/ui/lineBreaks';
+import { pressSettled } from '@/test/pressSettled';
+import { SETTLE_MS } from '@/ui/useSettledPress';
 
 jest.mock('@/firebase/firebase', () => ({ getCurrentIdToken: async () => 'id-token' }));
 jest.mock('@/config/env', () => ({
@@ -277,7 +279,7 @@ describe('ActiveRequestScreen', () => {
     offers = [offer(1, 75)];
     await renderScreen();
 
-    await fireEvent.press(await screen.findByRole('button', { name: 'Accept' }));
+    await pressSettled(await screen.findByRole('button', { name: 'Accept' }));
     expect(alert).toHaveBeenCalledWith(
       'Accept this offer?',
       keepTogether('Driver 1 will tow you for 75 TND.'),
@@ -304,7 +306,7 @@ describe('ActiveRequestScreen', () => {
     offers = [offer(1, 75)];
     await renderScreen();
 
-    await fireEvent.press(await screen.findByRole('button', { name: 'Accept' }));
+    await pressSettled(await screen.findByRole('button', { name: 'Accept' }));
     await act(async () => alert.mock.calls[0]![2]!.find((b) => b.text === 'Not now')!.onPress!());
 
     expect(jest.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
@@ -316,7 +318,7 @@ describe('ActiveRequestScreen', () => {
     offers = [offer(1, 75)];
     acceptStatus = 409;
     await renderScreen();
-    await fireEvent.press(await screen.findByRole('button', { name: 'Accept' }));
+    await pressSettled(await screen.findByRole('button', { name: 'Accept' }));
     const offerCalls = () =>
       jest.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/offers')).length;
     const before = offerCalls();
@@ -336,11 +338,45 @@ describe('ActiveRequestScreen', () => {
     await renderScreen();
     await screen.findByText('Driver 1');
 
-    await fireEvent.press(screen.getAllByRole('button', { name: 'Decline' })[0]!);
+    await pressSettled(screen.getAllByRole('button', { name: 'Decline' })[0]!);
 
     await waitFor(() => expect(screen.queryByText('Driver 1')).toBeNull());
     expect(screen.getByText('Driver 2')).toBeOnTheScreen();
     expect(alert).not.toHaveBeenCalled();
+  });
+
+  // A double tap, or an offer that arrives as the finger comes down.
+  it("does not decline or accept another driver's offer that has just moved into place", async () => {
+    mockApi();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    offers = [offer(1, 65), offer(2, 70)];
+    await renderScreen();
+    await screen.findByText('Driver 1');
+    const first = (name: string) => screen.getAllByRole('button', { name })[0]!;
+    const posts = () =>
+      jest.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST').length;
+    const later = () => act(async () => jest.advanceTimersByTime(SETTLE_MS));
+    await later();
+
+    await fireEvent.press(first('Decline'));
+    await waitFor(() => expect(screen.queryByText('Driver 1')).toBeNull());
+    await fireEvent.press(first('Decline'));
+    await fireEvent.press(first('Accept'));
+    expect(posts()).toBe(1);
+    expect(alert).not.toHaveBeenCalled();
+
+    await later();
+    await fireEvent.press(first('Accept'));
+    expect(alert).toHaveBeenCalledTimes(1);
+
+    // A cheaper offer goes to the top, where the finger is, and pushes the other down.
+    offers = [offer(3, 60), ...offers];
+    await act(async () => jest.advanceTimersByTime(5000));
+    await screen.findByText('Driver 3');
+    for (const button of screen.getAllByRole('button', { name: 'Accept' })) {
+      await fireEvent.press(button);
+    }
+    expect(alert).toHaveBeenCalledTimes(1);
   });
 
   it('shows the assigned driver, hides the countdown and still cancels', async () => {

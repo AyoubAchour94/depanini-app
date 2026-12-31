@@ -7,6 +7,8 @@ import { registerForPush } from '@/push';
 import { FareStep } from './FareStep';
 import { RequestFlowProvider } from './RequestFlowContext';
 import { createTestQueryClient } from '@/test/queryClient';
+import { pressSettled } from '@/test/pressSettled';
+import { SETTLE_MS } from '@/ui/useSettledPress';
 
 jest.mock('@/push', () => ({ registerForPush: jest.fn(async () => {}) }));
 jest.mock('@/firebase/firebase', () => ({ getCurrentIdToken: async () => 'id-token' }));
@@ -130,13 +132,28 @@ describe('FareStep', () => {
     expect(screen.getByRole('button', { name: 'Increase fare' })).toBeDisabled();
   });
 
+  // "Next", on the step before, is where "Send request" turns up.
+  it('does not send the request on a tap just after the button appears', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    mockApi();
+    await renderStep();
+    await screen.findByTestId('fare-amount');
+
+    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+    expect(createCalls()).toHaveLength(0);
+
+    clock.mockReturnValue(1_000_000 + SETTLE_MS);
+    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+    await waitFor(() => expect(createCalls()).toHaveLength(1));
+  });
+
   it('sends the request with the chosen fare', async () => {
     mockApi();
     const { onCreated } = await renderStep();
     await screen.findByTestId('fare-amount');
 
     await fireEvent.press(screen.getByRole('button', { name: 'Increase fare' }));
-    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+    await pressSettled(screen.getByRole('button', { name: /^Send request/ }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
     const [url, init] = createCalls()[0]!;
@@ -157,7 +174,7 @@ describe('FareStep', () => {
     await screen.findByTestId('fare-amount');
     expect(registerForPush).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+    await pressSettled(screen.getByRole('button', { name: /^Send request/ }));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     expect(registerForPush).toHaveBeenCalledTimes(1);
@@ -168,7 +185,7 @@ describe('FareStep', () => {
     const { onAlreadyOpen } = await renderStep();
     await screen.findByTestId('fare-amount');
 
-    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+    await pressSettled(screen.getByRole('button', { name: /^Send request/ }));
 
     await waitFor(() => expect(onAlreadyOpen).toHaveBeenCalled());
     expect(registerForPush).not.toHaveBeenCalled();
@@ -179,7 +196,7 @@ describe('FareStep', () => {
     const { onAlreadyOpen, onCreated } = await renderStep();
     await screen.findByTestId('fare-amount');
 
-    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+    await pressSettled(screen.getByRole('button', { name: /^Send request/ }));
 
     await waitFor(() => expect(onAlreadyOpen).toHaveBeenCalled());
     expect(onCreated).not.toHaveBeenCalled();
@@ -190,7 +207,7 @@ describe('FareStep', () => {
     const { onNoProfile } = await renderStep();
     await screen.findByTestId('fare-amount');
 
-    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+    await pressSettled(screen.getByRole('button', { name: /^Send request/ }));
 
     await waitFor(() => expect(onNoProfile).toHaveBeenCalled());
   });
@@ -200,7 +217,7 @@ describe('FareStep', () => {
     await renderStep();
     await screen.findByTestId('fare-amount');
 
-    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+    await pressSettled(screen.getByRole('button', { name: /^Send request/ }));
 
     expect(
       await screen.findByText('Too many requests. Wait a moment, then try again.'),
@@ -214,7 +231,7 @@ describe('FareStep', () => {
     const estimateCalls = () => jest.mocked(fetch).mock.calls.length - createCalls().length;
     expect(estimateCalls()).toBe(1);
 
-    await fireEvent.press(screen.getByRole('button', { name: /^Send request/ }));
+    await pressSettled(screen.getByRole('button', { name: /^Send request/ }));
 
     expect(await screen.findByText(/no longer allowed/)).toBeOnTheScreen();
     await waitFor(() => expect(estimateCalls()).toBe(2));

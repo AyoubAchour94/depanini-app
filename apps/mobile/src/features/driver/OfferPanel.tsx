@@ -100,6 +100,7 @@ export function OfferActions({
     <Button
       size="big"
       title={t.accept(request.proposedFare)}
+      action="accept"
       loading={send.isPending}
       onPress={() => send.mutate(request.proposedFare)}
     />
@@ -134,6 +135,7 @@ function PendingOffer({ offer, onElapsed }: { offer: Offer; onElapsed: () => voi
       {withdraw.isError ? <Text tone="danger">{t.withdrawFailed}</Text> : null}
       <Button
         title={t.withdraw}
+        action="withdraw"
         kind="danger"
         loading={withdraw.isPending}
         onPress={() => withdraw.mutate(offer.id)}
@@ -190,6 +192,7 @@ function CounterOffer({
       <Button
         kind="secondary"
         title={t.offerFor(fare)}
+        action="offer"
         loading={send.isPending}
         disabled={fare === proposedFare}
         onPress={() => send.mutate(fare)}

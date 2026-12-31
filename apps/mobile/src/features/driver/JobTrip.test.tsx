@@ -10,6 +10,8 @@ import { keepTogether } from '@/ui/lineBreaks';
 import { DriverHome } from './DriverHome';
 import { driverStrings as t } from './strings';
 import { JobScreen } from './JobScreen';
+import { pressSettled } from '@/test/pressSettled';
+import { SETTLE_MS } from '@/ui/useSettledPress';
 
 jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(),
@@ -121,7 +123,7 @@ async function renderApp(initialUrl = '/job') {
 
 const flush = () => act(async () => jest.advanceTimersByTime(0));
 const press = async (name: string | RegExp) => {
-  await act(async () => fireEvent.press(screen.getByRole('button', { name })));
+  await act(async () => pressSettled(screen.getByRole('button', { name })));
   await flush();
 };
 const pickReason = (name: string) =>
@@ -225,6 +227,28 @@ describe('trip steps', () => {
     await press('Start driving');
     expect(await screen.findByText(t.stageFailed)).toBeOnTheScreen();
     expect(screen.queryByText(t.stageConflict)).toBeNull();
+  });
+});
+
+describe('a second tap that comes with the reply', () => {
+  it('does not take the next trip step', async () => {
+    const api = mockApi();
+    await renderApp();
+    await flush();
+    const tap = async (name: string) => {
+      await act(async () => fireEvent.press(screen.getByRole('button', { name })));
+      await flush();
+    };
+    const sent = () => api.calls('POST /driver/job/stage').length;
+
+    await press('Start driving');
+    expect(await screen.findByRole('button', { name: "I've arrived" })).toBeEnabled();
+    await tap("I've arrived");
+    expect(sent()).toBe(1);
+
+    await act(async () => jest.advanceTimersByTime(SETTLE_MS));
+    await tap("I've arrived");
+    expect(sent()).toBe(2);
   });
 });
 
