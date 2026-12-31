@@ -2,7 +2,7 @@
 export interface Config {
   apiUrl: string;
   firebase: { apiKey: string; projectId: string; authDomain?: string; appId?: string };
-  /** Set in dev: the Firebase Auth emulator. */
+  /** The Firebase Auth emulator. Dev server only: `vite.config.ts` leaves it out of every build. */
   authEmulatorUrl?: string;
 }
 

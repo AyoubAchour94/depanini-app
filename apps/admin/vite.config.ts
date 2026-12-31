@@ -9,10 +9,15 @@ const { version } = JSON.parse(
   version: string;
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react()],
   // The release tag of error reports (src/observability).
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    // A build never contains the Auth emulator's address, whatever its environment sets: anyone
+    // can sign in as anyone there. The dev server (also `pnpm share admin`) keeps it.
+    ...(command === 'build' && { 'import.meta.env.VITE_AUTH_EMULATOR_URL': 'undefined' }),
+  },
   // @depanini/shared is a CommonJS package (built to dist/); pre-bundle it for the browser.
   optimizeDeps: { include: ['@depanini/shared', 'firebase/app', 'firebase/auth'] },
   // `pnpm share admin` serves the dev server through a Cloudflare quick tunnel.
@@ -26,4 +31,4 @@ export default defineConfig({
     // Full-app renders are slow on a loaded runner; keep the per-test limit above asyncUtilTimeout.
     testTimeout: 20_000,
   },
-});
+}));
