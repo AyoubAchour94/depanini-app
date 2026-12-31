@@ -34,18 +34,51 @@ Wording: French uses "dépanneur" for the tow operator; Arabic uses "سائق ا
 node --test scripts/store-listing.test.mjs
 ```
 
-## TODO (Part 2): screenshots
+## Screenshots
 
-Waits for the Arabic PR (#186) to merge so that `ar` screens exist. Not done yet.
+```sh
+EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN=pk.... pnpm store:shots
+```
 
-Plan, from the screenshot specs:
+One command makes every picture, from the web build: it starts the Auth emulator (needs Java) and both Expo web apps on ports 9164, 4464, 4564, 8164 and 8165, runs `e2e/web/store-screenshots.spec.ts` per language and size, drops the alpha channel, compresses without loss, checks the result and stops what it started. It needs no API or database: the browser answers the API with one made-up trip (`e2e/web/store/data.ts`). The map is real Mapbox; the token is read from the environment, the apps are built with a placeholder and the real one is added to the requests as they leave the test browser, so it is written to no file. `--stub-map`, `--lang`, `--app`, `--device`, `--out` and `--sheets <dir>` (contact sheets) help while working on them.
 
-1. The key screens already have Playwright specs in `e2e/web/*-screenshots.spec.ts` (auth and account, request flow, customer trip, driver home, driver job). `e2e/web/viewport.ts` sets the viewport and `e2e/web/shotLocale.ts` the language. Run them for `fr` and `ar` (RTL).
-2. `pnpm design:boards` (`scripts/design/final-boards.mjs`) composes boards; reuse it if framed store images are wanted.
-3. Add one viewport per target and capture each key screen at:
-   - iPhone 6.7": 1290 x 2796 (Apple also accepts 1284 x 2778),
-   - iPhone 6.5": 1242 x 2688 (or 1284 x 2778),
-   - Android phone: 1080 x 1920 up to 1080 x 2400 (Play: 2 to 8 images, each side 320 to 3840 px, longer side at most 2x the shorter).
-     Set Playwright `viewport` to the CSS size and `deviceScaleFactor` so that the product is the pixel size (e.g. 430 x 932 at 3x gives 1290 x 2796).
-4. Output to `docs/store/screenshots/<app>/<locale>/<device>/NN-name.png`. Check Apple's size list in App Store Connect at that time; it changes.
-5. Use mock data only (no real names or phone numbers).
+Output: `docs/store/screenshots/<app>/<fr|ar>/<device>/NN-name.png`, 24-bit PNG without alpha.
+
+| Folder          | Pixels      | Upload to                                                            |
+| --------------- | ----------- | -------------------------------------------------------------------- |
+| `iphone-medium` | 1206 x 2622 | App Store, iPhone with Dynamic Island (medium): the required size    |
+| `iphone-large`  | 1320 x 2868 | App Store, iPhone with Dynamic Island (large)                        |
+| `android-phone` | 1242 x 2208 | Google Play, phone (9:16)                                            |
+
+No iPad pictures: the apps do not support iPad (`ios.supportsTablet` is not set).
+
+| Customer app              | Driver app                       |
+| ------------------------- | -------------------------------- |
+| 1. Pickup on the map      | 1. Nearby requests               |
+| 2. Naming your fare       | 2. A request: fare and counters  |
+| 3. Comparing three offers | 3. The job, towing to drop-off   |
+| 4. Live tracking          | 4. Earnings                      |
+| 5. Trip complete, rating  |                                  |
+| 6. Receipt                |                                  |
+
+The first two carry the listing: they show what is different (the map and your own fare; requests near you and the price you choose). They are plain screens, with no frames or captions.
+
+### Store rules used (read 2026-12-31)
+
+- [Apple screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/): 1 to 10 per size, `.png`/`.jpg`, no alpha. Required for iPhone: Dynamic Island (medium), 1179 x 2556 or 1206 x 2622. The same page asks for Face ID (large) only when there are no Dynamic Island (large) pictures (1260 x 2736, 1290 x 2796 or 1320 x 2868). iPad 13" only if the app runs on iPad.
+- [Google Play preview assets](https://support.google.com/googleplay/android-developer/answer/9866151): 2 to 8 phone screenshots, JPEG or 24-bit PNG (no alpha), up to 8 MB, sides 320 to 3840 px, longer side at most 2.3 times the shorter; at least four at 1080 px or more to be eligible for promotion. Play also needs a 1024 x 500 feature graphic, which this command does not make.
+- [App Review Guideline 2.3.3](https://developer.apple.com/app-store/review/guidelines/): show the app in use, not the sign-in or splash screen. So no sign-in pictures (the web Apple button is only a stand-in).
+
+`scripts/store-shots/targets.json` holds these numbers; `scripts/store-shots.test.mjs` (run by `pnpm test:scripts`) checks sizes, format, count and weight. Re-read the two pages before submitting.
+
+### Before submitting: compare with a real phone
+
+Both stores want pictures of the real app. These come from the web build, so install a release build on an iPhone and an Android phone and compare, screen by screen. Replace a picture with a capture from the phone where they differ noticeably.
+
+- Status bar, notch and home indicator: the web pictures have none, so check that the top and bottom spacing looks natural.
+- The map: style, labels, markers (the truck), zoom around the pins, and the place of the Mapbox logo and (i) button.
+- Fonts and text: weight, line breaks, Arabic shaping and right-to-left mirroring.
+- Bottom sheet heights and what each one shows without scrolling.
+- Native controls: the Online switch, the headers and back arrows, text fields and keyboard.
+- Confirmation dialogs and notification prompts (not in the pictures).
+- The driver home has no test-location card (development builds show one; it is hidden here).
