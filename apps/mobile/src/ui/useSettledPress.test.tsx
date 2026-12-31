@@ -49,6 +49,15 @@ describe('a button that says what it does (`action`)', () => {
     expect(onPress).toHaveBeenCalledTimes(2);
   });
 
+  // The phone sets its own clock: that must not leave the button deaf.
+  it('takes presses when the clock is set back', async () => {
+    const onPress = jest.fn();
+    await render(<Button title="Accept" action="accept" onPress={onPress} />);
+    jest.setSystemTime(Date.now() - 60 * 60_000);
+    await press('Accept');
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
   it('does the same as a link', async () => {
     const onPress = jest.fn();
     await render(<Button kind="link" title="Back" action="back" onPress={onPress} />);

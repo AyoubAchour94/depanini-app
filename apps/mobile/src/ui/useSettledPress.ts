@@ -23,7 +23,9 @@ export function useSettledPress(onPress: () => void, action: string | undefined)
     since.current = Date.now();
   }, [action]);
   return () => {
-    if (action !== undefined && Date.now() - since.current < SETTLE_MS) return;
+    // Negative when the clock has been set back since: not a moment ago.
+    const shownFor = Date.now() - since.current;
+    if (action !== undefined && shownFor >= 0 && shownFor < SETTLE_MS) return;
     onPress();
   };
 }
