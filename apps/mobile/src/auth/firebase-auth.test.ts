@@ -32,7 +32,7 @@ jest.mock('expo-crypto', () => {
   };
 });
 jest.mock('@react-native-firebase/auth', () => ({
-  getAuth: jest.fn(() => ({ currentUser: { uid: 'u1' } })),
+  getAuth: jest.fn(() => ({ currentUser: mockUser })),
   connectAuthEmulator: jest.fn(),
   GoogleAuthProvider: { credential: jest.fn((idToken: string) => ({ idToken })) },
   OAuthProvider: jest.fn((providerId: string) => ({
@@ -47,8 +47,16 @@ jest.mock('@react-native-firebase/auth', () => ({
 }));
 
 const CLIENT_ID = 'test.apps.googleusercontent.com';
-const success = (idToken: string | null) =>
-  ({ type: 'success', data: { idToken } }) as SignInResponse;
+const success = (idToken: string | null, id = 'google-user') =>
+  ({ type: 'success', data: { idToken, user: { id } } }) as SignInResponse;
+/** The signed-in user, linked to the accounts that Google and Apple answer with. */
+const mockUser = {
+  uid: 'u1',
+  providerData: [
+    { providerId: 'google.com', uid: 'google-user' },
+    { providerId: 'apple.com', uid: 'apple-user' },
+  ],
+};
 const NO_NAME = {
   namePrefix: null,
   givenName: null,
@@ -151,10 +159,9 @@ describe('signInWithGoogle (native)', () => {
 describe('reauthenticateWithGoogle (native)', () => {
   it('confirms the signed-in user', async () => {
     await expect(reauthenticateWithGoogle()).resolves.toBe('done');
-    expect(rnFirebaseAuth.reauthenticateWithCredential).toHaveBeenCalledWith(
-      { uid: 'u1' },
-      { idToken: 'google-id-token' },
-    );
+    expect(rnFirebaseAuth.reauthenticateWithCredential).toHaveBeenCalledWith(mockUser, {
+      idToken: 'google-id-token',
+    });
     expect(rnFirebaseAuth.signInWithCredential).not.toHaveBeenCalled();
   });
 
@@ -163,6 +170,12 @@ describe('reauthenticateWithGoogle (native)', () => {
     await expect(reauthenticateWithGoogle()).resolves.toBe('cancelled');
     expect(rnFirebaseAuth.reauthenticateWithCredential).not.toHaveBeenCalled();
   });
+});
+
+it('refuses another Google account before Firebase can create a user for it', async () => {
+  jest.mocked(GoogleSignin.signIn).mockResolvedValue(success('other-token', 'someone-else'));
+  await expect(reauthenticateWithGoogle()).rejects.toMatchObject({ code: 'auth/user-mismatch' });
+  expect(rnFirebaseAuth.reauthenticateWithCredential).not.toHaveBeenCalled();
 });
 
 describe('signInWithApple (native)', () => {
@@ -282,7 +295,19 @@ describe('signInWithApple (native)', () => {
     expect(AppleAuthentication.signInAsync).not.toHaveBeenCalled();
     const { idToken } = firebaseCredential(rnFirebaseAuth.signInWithCredential);
     expect(JSON.parse(idToken)).toMatchObject({ email: 'apple-user@privaterelay.appleid.com' });
+  });
+
+  it('confirms with that test identity too, and has no access to revoke', async () => {
+    env.appleSignIn = false;
+    env.authEmulatorUrl = 'http://localhost:9099';
+    const linked = { providerId: 'apple.com', uid: 'emulator-apple-user' };
+    jest.mocked(rnFirebaseAuth.getAuth).mockReturnValueOnce({
+      currentUser: { uid: 'u1', providerData: [linked] },
+    } as unknown as ReturnType<typeof rnFirebaseAuth.getAuth>);
     await expect(reauthenticateWithApple()).resolves.toEqual({ result: 'done' });
+    await revokeAppleAccess(undefined);
+    expect(rnFirebaseAuth.revokeToken).not.toHaveBeenCalled();
+    expect(reportError).not.toHaveBeenCalled();
   });
 });
 
@@ -293,7 +318,7 @@ describe('confirming with Apple and revoking (native)', () => {
       authorizationCode: 'apple-code',
     });
     expect(rnFirebaseAuth.reauthenticateWithCredential).toHaveBeenCalledWith(
-      { uid: 'u1' },
+      mockUser,
       expect.objectContaining({ providerId: 'apple.com', rawNonce: expect.any(String) }),
     );
     expect(rnFirebaseAuth.signInWithCredential).not.toHaveBeenCalled();
@@ -307,7 +332,15 @@ describe('confirming with Apple and revoking (native)', () => {
     expect(rnFirebaseAuth.reauthenticateWithCredential).not.toHaveBeenCalled();
   });
 
-  it('refuses another Apple Account', async () => {
+  it('refuses another Apple Account before Firebase can create a user for it', async () => {
+    jest
+      .mocked(AppleAuthentication.signInAsync)
+      .mockResolvedValueOnce(appleCredential({ user: 'someone-else' }));
+    await expect(reauthenticateWithApple()).rejects.toMatchObject({ code: 'auth/user-mismatch' });
+    expect(rnFirebaseAuth.reauthenticateWithCredential).not.toHaveBeenCalled();
+  });
+
+  it('refuses another Apple Account when Firebase does', async () => {
     jest
       .mocked(rnFirebaseAuth.reauthenticateWithCredential)
       .mockRejectedValueOnce(withCode('auth/user-mismatch'));
@@ -328,9 +361,13 @@ describe('confirming with Apple and revoking (native)', () => {
     expect(reportError).toHaveBeenCalledWith(error);
   });
 
-  it('has nothing to revoke without a code', async () => {
-    await revokeAppleAccess(undefined);
+  it('reports that Apple gave no code to revoke with', async () => {
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    await expect(revokeAppleAccess(undefined)).resolves.toBeUndefined();
     expect(rnFirebaseAuth.revokeToken).not.toHaveBeenCalled();
+    expect(reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Apple returned no authorization code to revoke with' }),
+    );
   });
 });
 
@@ -363,37 +400,43 @@ describe('ending the session (native)', () => {
 
 describe('subscribeToAuth', () => {
   it.each([
-    ['only Google', ['google.com'], 'google'],
-    ['a password', ['password'], undefined],
-    ['a password and Google', ['password', 'google.com'], undefined],
-    ['only Apple', ['apple.com'], 'apple'],
-    ['a password and Apple', ['password', 'apple.com'], undefined],
-    ['Google and Apple', ['google.com', 'apple.com'], 'apple'],
-  ])('tells how to confirm a user with %s', (_name, providers, confirmWith) => {
-    const listener = jest.fn();
-    subscribeToAuth(listener);
-    const emit = jest.mocked(rnFirebaseAuth.onAuthStateChanged).mock.calls[0]![1] as (
-      user: unknown,
-    ) => void;
-    emit({
-      uid: 'u1',
-      email: 'a@example.com',
-      providerData: providers.map((providerId) => ({ providerId })),
-    });
-    expect(listener).toHaveBeenCalledWith({ uid: 'u1', email: 'a@example.com', confirmWith });
-  });
-
-  it('confirms with Google for someone with both where Apple is not available', () => {
-    env.appleSignIn = false;
-    expect(
-      toAuthUser({
+    // linked providers, Apple available here, what confirms, Apple access stays
+    [['password'], true, ['password'], undefined],
+    [['google.com'], true, ['google'], undefined],
+    [['apple.com'], true, ['apple'], undefined],
+    [['password', 'google.com'], true, ['password'], undefined],
+    [['password', 'apple.com'], true, ['password', 'apple'], undefined],
+    [['google.com', 'apple.com'], true, ['apple'], undefined],
+    [['google.com', 'apple.com', 'password'], true, ['password', 'apple'], undefined],
+    [['password'], false, ['password'], undefined],
+    [['google.com'], false, ['google'], undefined],
+    [['apple.com'], false, [], true],
+    [['password', 'apple.com'], false, ['password'], true],
+    [['google.com', 'apple.com'], false, ['google'], true],
+    [['google.com', 'apple.com', 'password'], false, ['password'], true],
+    [[], false, ['password'], undefined],
+  ])(
+    'tells how to confirm a user with %j, Apple available: %s',
+    (providers, available, confirmWith, appleAccessStays) => {
+      env.appleSignIn = available;
+      const listener = jest.fn();
+      subscribeToAuth(listener);
+      const emit = jest.mocked(rnFirebaseAuth.onAuthStateChanged).mock.calls[0]![1] as (
+        user: unknown,
+      ) => void;
+      emit({
         uid: 'u1',
-        email: null,
-        displayName: null,
-        providerData: [{ providerId: 'apple.com' }, { providerId: 'google.com' }],
-      }).confirmWith,
-    ).toBe('google');
-  });
+        email: 'a@example.com',
+        providerData: providers.map((providerId) => ({ providerId })),
+      });
+      expect(listener).toHaveBeenCalledWith({
+        uid: 'u1',
+        email: 'a@example.com',
+        confirmWith,
+        appleAccessStays,
+      });
+    },
+  );
 
   it('passes on the name the provider gave', () => {
     const user = { uid: 'u1', email: null, providerData: [] };

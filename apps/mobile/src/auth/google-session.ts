@@ -6,23 +6,33 @@ import { authErrorCode } from './errors';
 
 // The phone's own Google session, native only: on web Firebase opens the Google window itself.
 
+/** What Firebase needs to sign in or confirm someone with Google. */
+export interface GoogleSignIn {
+  /** Google's ID of the account, the same one Firebase stores with a linked user. */
+  user: string;
+  idToken: string;
+}
+
 /**
  * What the Auth emulator accepts instead of a Google ID token. It lets a native
  * build without a client ID sign in; a real Firebase project refuses it.
  */
-const EMULATOR_ID_TOKEN = JSON.stringify({
-  sub: 'emulator-google-user',
-  email: 'google-user@example.com',
-  email_verified: true,
-  name: 'Google Test User',
-});
+const EMULATOR_SIGN_IN: GoogleSignIn = {
+  user: 'emulator-google-user',
+  idToken: JSON.stringify({
+    sub: 'emulator-google-user',
+    email: 'google-user@example.com',
+    email_verified: true,
+    name: 'Google Test User',
+  }),
+};
 
 /** Native network failures: Android's `NETWORK_ERROR` and iOS's "not connected to the internet". */
 const NETWORK_CODES = ['7', '-1009'];
 
-/** Shows Google's account chooser. Returns the chosen account's ID token, undefined when cancelled. */
-export async function requestGoogleIdToken(): Promise<string | undefined> {
-  if (!env.googleWebClientId && env.authEmulatorUrl) return EMULATOR_ID_TOKEN;
+/** Shows Google's account chooser. Undefined when cancelled. */
+export async function requestGoogleSignIn(): Promise<GoogleSignIn | undefined> {
+  if (!env.googleWebClientId && env.authEmulatorUrl) return EMULATOR_SIGN_IN;
 
   // A remembered account would be reused without asking which one.
   await endGoogleSession();
@@ -32,7 +42,7 @@ export async function requestGoogleIdToken(): Promise<string | undefined> {
     const response = await GoogleSignin.signIn();
     if (response.type === 'cancelled') return undefined;
     if (!response.data.idToken) throw new Error('Google returned no ID token');
-    return response.data.idToken;
+    return { user: response.data.user.id, idToken: response.data.idToken };
   } catch (error) {
     throw withFirebaseCode(error);
   }

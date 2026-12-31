@@ -25,7 +25,10 @@ const envSchema = z.object({
   googleWebClientId: z.string().endsWith('.apps.googleusercontent.com').optional().catch(undefined),
   /** Sign in with Apple is set up for this build; off hides it, and Google on iOS (src/auth/apple.ts). */
   appleSignIn: z.boolean(),
-  /** Firebase Auth emulator (e.g. `http://localhost:9099`); unset to use the real project. */
+  /**
+   * Firebase Auth emulator (e.g. `http://localhost:9099`); unset to use the real project. Always
+   * unset in a release build: anyone can sign in as anyone there.
+   */
   authEmulatorUrl: z.url().optional().catch(undefined),
   /** Lets the driver app pretend to be at a chosen place in Tunisia; never on in store builds by default. */
   enableTestLocation: z.boolean(),
@@ -46,9 +49,11 @@ export const env = envSchema.parse({
   sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN || undefined,
   googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
   appleSignIn: process.env.EXPO_PUBLIC_APPLE_SIGN_IN === '1',
-  // Same host split as the API URL.
-  authEmulatorUrl:
-    Platform.OS === 'web'
+  // `__DEV__` is a constant in a bundle, so a release build doesn't even contain the address.
+  // Otherwise the same host split as the API URL.
+  authEmulatorUrl: !__DEV__
+    ? undefined
+    : Platform.OS === 'web'
       ? (process.env.EXPO_PUBLIC_WEB_AUTH_EMULATOR_URL ?? process.env.EXPO_PUBLIC_AUTH_EMULATOR_URL)
       : process.env.EXPO_PUBLIC_AUTH_EMULATOR_URL,
   enableTestLocation: __DEV__ || process.env.EXPO_PUBLIC_ENABLE_TEST_LOCATION === '1',

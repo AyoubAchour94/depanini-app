@@ -12,7 +12,9 @@
     "failed": "Impossible de supprimer votre compte. Vérifiez votre connexion et réessayez.",
     "wrongPassword": "Le mot de passe est incorrect.",
     "confirmWithGoogle": "Vous devrez choisir à nouveau votre compte Google pour confirmer.",
-    "confirmWithApple": "Vous devrez confirmer avec votre compte Apple."
+    "confirmWithApple": "Vous devrez confirmer avec votre compte Apple.",
+    "confirmWithAppleToo": "Vous devrez ensuite confirmer avec votre compte Apple.",
+    "appleAccessStays": "Depanini restera dans la liste des apps de votre compte Apple. Pour l'en retirer sur un iPhone ou un iPad, ouvrez Réglages, touchez votre nom, puis Se connecter avec Apple, choisissez Depanini et touchez Supprimer. Sinon, connectez-vous sur account.apple.com et allez dans Connexion et sécurité, puis Se connecter avec Apple."
   },
   "title": "Compte",
   "profileTitle": "Profil",

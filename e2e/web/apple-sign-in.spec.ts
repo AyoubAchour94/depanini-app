@@ -1,19 +1,23 @@
-import { expect, type Page, test } from '@playwright/test';
+import { type Browser, expect, type Page, test } from '@playwright/test';
 
 // "Continue with Apple" in the customer web app, through the Auth emulator's own Apple window (no
 // real Apple Account) and the real API. Web only offers it with the emulator; on iOS the same
 // screens use Apple's sheet. Same stack as google-sign-in.spec.ts.
 import {
   accountId,
+  api,
   button,
   chooseAccount,
   CUSTOMER_URL,
   emulator,
   field,
+  linkApple,
   openProvider,
   openSignIn,
   PROFILE,
   useNewAccount,
+  userExists,
+  watchDeletions,
 } from './providerWindow';
 
 const run = Date.now().toString(36);
@@ -44,10 +48,7 @@ test('a new user signs up with Apple, comes back, and deletes the account', asyn
     await expect(page.getByText(email)).toBeVisible();
 
     // Deleting: Apple confirms, there is no password to ask for.
-    const deletions: string[] = [];
-    page.on('request', (r) => {
-      if (r.method() === 'DELETE') deletions.push(r.url());
-    });
+    const deletions = watchDeletions(page);
     await button(page, 'Delete account').click();
     await expect(page.getByText("You'll confirm with your Apple Account.")).toBeVisible();
     await expect(field(page, 'Password')).toHaveCount(0);
@@ -64,6 +65,7 @@ test('a new user signs up with Apple, comes back, and deletes the account', asyn
       'That is a different Apple Account. Use the one you signed in with.',
     );
     expect(deletions).toEqual([]);
+    expect(await userExists(relay('apple-other')), 'no user left behind').toBe(false);
 
     await chooseAccount(await openApple(page, 'Delete my account'), email);
     await expect(button(page, 'Continue with Apple')).toBeVisible();
@@ -77,6 +79,109 @@ test('a new user signs up with Apple, comes back, and deletes the account', asyn
     await context.close();
   }
 });
+
+const PASSWORD = 'Passw0rd!e2e';
+
+/** Signs in to an account that has a password and Apple, and opens the deletion screen. */
+async function openDeletion(browser: Browser, email: string, prepare?: (page: Page) => unknown) {
+  const { body: user } = await emulator('signUp', {
+    email,
+    password: PASSWORD,
+    returnSecureToken: true,
+  });
+  await linkApple(user.idToken, email);
+  await api(user.idToken, 'PUT', '/me/customer-profile', PROFILE);
+
+  const { context, page } = await openSignIn(browser);
+  await prepare?.(page);
+  await field(page, 'Email').fill(email);
+  await field(page, 'Password').fill(PASSWORD);
+  await button(page, 'Sign in').click();
+  await button(page, 'Account').click();
+  await button(page, 'Delete account').click();
+  await expect(page.getByText('Delete your account?')).toBeVisible();
+  return { context, page, deletions: watchDeletions(page) };
+}
+
+test('an account with a password and Apple needs both to be deleted', async ({ browser }) => {
+  const email = relay('apple-password');
+  const other = relay('apple-password-other');
+  const { context, page, deletions } = await openDeletion(browser, email);
+  try {
+    await expect(page.getByText("Then you'll confirm with your Apple Account.")).toBeVisible();
+    await expect(button(page, 'Delete my account')).toBeDisabled();
+
+    // A wrong password never gets to Apple.
+    await field(page, 'Password').fill('wrong-password');
+    await button(page, 'Delete my account').click();
+    await expect(page.getByRole('alert')).toHaveText('Password is incorrect.');
+    expect(context.pages()).toHaveLength(1);
+
+    await field(page, 'Password').fill(PASSWORD);
+    await (await openApple(page, 'Delete my account')).close();
+    await expect(button(page, 'Delete my account')).toBeEnabled({ timeout: 30_000 });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+
+    await useNewAccount(await openApple(page, 'Delete my account'), other);
+    await expect(page.getByRole('alert')).toHaveText(
+      'That is a different Apple Account. Use the one you signed in with.',
+    );
+    expect(await userExists(other), 'no user left behind').toBe(false);
+    expect(await userExists(email)).toBe(true);
+    expect(deletions).toEqual([]);
+
+    await chooseAccount(await openApple(page, 'Delete my account'), email);
+    await expect(button(page, 'Continue with Apple')).toBeVisible();
+    expect(deletions).toHaveLength(1);
+    expect(await userExists(email)).toBe(false);
+  } finally {
+    await context.close();
+  }
+});
+
+test('where Apple is not available, the password is enough and the app says what is left', async ({
+  browser,
+}) => {
+  const email = relay('apple-unavailable');
+  const { context, page, deletions } = await openDeletion(browser, email, withoutApple);
+  try {
+    await expect(page.getByText(/Depanini will stay in the list of apps/)).toBeVisible();
+    await expect(page.getByText(/confirm with your Apple Account/)).toHaveCount(0);
+    const shots = process.env.E2E_SHOTS_DIR;
+    if (shots) await page.screenshot({ path: `${shots}/delete-apple-unavailable.png` });
+    await field(page, 'Password').fill(PASSWORD);
+    await button(page, 'Delete my account').click();
+    await expect(button(page, 'Continue with Google')).toBeVisible();
+    expect(context.pages(), 'no Apple window').toHaveLength(1);
+    expect(deletions).toHaveLength(1);
+    expect(await userExists(email)).toBe(false);
+  } finally {
+    await context.close();
+  }
+});
+
+/**
+ * Reloads the app as a phone without Apple sign-in. With the emulator, web always offers it, so
+ * this makes the "never on Android" rule of src/auth/apple.ts apply to web in the served bundle.
+ */
+async function withoutApple(page: Page) {
+  let replaced = 0;
+  await page.route(/\.bundle\?/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /(function isAppleSignInAvailable\(\) \{\s*if \([^)]*OS === )['"]android['"]/,
+      (_match, start: string) => {
+        replaced++;
+        return `${start}'web'`;
+      },
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.reload();
+  await expect(button(page, 'Continue with Google')).toBeVisible({ timeout: 120_000 });
+  expect(replaced, 'src/auth/apple.ts found in the bundle').toBe(1);
+  await expect(button(page, 'Continue with Apple')).toHaveCount(0);
+}
 
 test('someone who shares no name types it, and only one sign-in runs at a time', async ({
   browser,

@@ -1,22 +1,30 @@
+import { getApp, initializeApp } from 'firebase/app';
 import {
+  type Auth,
+  type AuthProvider,
+  browserPopupRedirectResolver,
   connectAuthEmulator,
   createUserWithEmailAndPassword,
   deleteUser,
   EmailAuthProvider,
+  getAdditionalUserInfo,
   getAuth,
   GoogleAuthProvider,
+  initializeAuth,
+  inMemoryPersistence,
   OAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
-  reauthenticateWithPopup,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  updateCurrentUser,
 } from 'firebase/auth';
 
 import { env } from '@/config/env';
 import { getFirebaseStatus } from '@/firebase/firebase';
+import { reportError } from '@/observability/sentry';
 
 import {
   type AppleConfirmation,
@@ -32,11 +40,30 @@ let emulatorConnected = false;
 
 function auth() {
   const instance = getAuth();
-  if (env.authEmulatorUrl && !emulatorConnected) {
-    connectAuthEmulator(instance, env.authEmulatorUrl, { disableWarnings: true });
+  if (!emulatorConnected) {
+    connectEmulator(instance);
     emulatorConnected = true;
   }
   return instance;
+}
+
+function connectEmulator(instance: Auth) {
+  if (!env.authEmulatorUrl) return;
+  connectAuthEmulator(instance, env.authEmulatorUrl, { disableWarnings: true });
+}
+
+let confirmation: Auth | undefined;
+
+/** A second session, in memory only, for {@link confirmWithPopup}. */
+function confirmationAuth() {
+  if (!confirmation) {
+    confirmation = initializeAuth(initializeApp(getApp().options, 'confirmation'), {
+      persistence: inMemoryPersistence,
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+    connectEmulator(confirmation);
+  }
+  return confirmation;
 }
 
 /**
@@ -87,16 +114,39 @@ export async function reauthenticate(password: string): Promise<void> {
   );
 }
 
-/** {@link reauthenticate} for an account without a password: they choose their Google account again. */
-export async function reauthenticateWithGoogle(): Promise<ProviderResult> {
-  return popupResult(reauthenticateWithPopup(currentUserOrThrow(), googleProvider()));
+/** {@link reauthenticate} by choosing their Google account again. */
+export function reauthenticateWithGoogle(): Promise<ProviderResult> {
+  return popupResult(confirmWithPopup(googleProvider()));
 }
 
-/** {@link reauthenticate} for an account without a password: they confirm with Apple again. */
+/** {@link reauthenticate} by confirming with Apple again. */
 export async function reauthenticateWithApple(): Promise<AppleConfirmation> {
-  return {
-    result: await popupResult(reauthenticateWithPopup(currentUserOrThrow(), appleProvider())),
-  };
+  return { result: await popupResult(confirmWithPopup(appleProvider())) };
+}
+
+/**
+ * Firebase's `reauthenticateWithPopup` refuses another Google or Apple account too, but only after
+ * creating a user for one it didn't know, and without saying so. Signing in to a second session
+ * does say so: a user that this very sign-in created is deleted again, any other is left alone.
+ * The session of the app only changes, to a fresh sign-in, when it is the same user.
+ */
+async function confirmWithPopup(provider: AuthProvider): Promise<void> {
+  const { uid } = currentUserOrThrow();
+  const session = confirmationAuth();
+  const chosen = await signInWithPopup(session, provider);
+  try {
+    if (chosen.user.uid === uid && currentUserOrThrow().uid === uid) {
+      await updateCurrentUser(auth(), chosen.user);
+      return;
+    }
+    if (getAdditionalUserInfo(chosen)?.isNewUser) {
+      // Best effort: the other account is refused either way.
+      await deleteUser(chosen.user).catch(reportError);
+    }
+    throw Object.assign(new Error('Another account was chosen'), { code: 'auth/user-mismatch' });
+  } finally {
+    await firebaseSignOut(session);
+  }
 }
 
 /** Nothing to end on web: Apple is only offered with the Auth emulator, which never contacts Apple. */
