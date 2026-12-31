@@ -170,14 +170,14 @@ export function TunisMap({
     ornamentTop: ORNAMENT_TOP + ornamentOffset,
     logoHeight: LOGO_HEIGHT,
     recenterButton,
-    fit: (box, padding) => {
+    fit: (box, padding, atOnce) => {
       const { west, south, east, north } = box;
       map.current?.fitBounds(
         [
           [west, south],
           [east, north],
         ],
-        { padding, maxZoom: FIT_MAX_ZOOM },
+        { padding, maxZoom: FIT_MAX_ZOOM, ...(atOnce && { animate: false }) },
       );
       return { box, maxZoom: FIT_MAX_ZOOM };
     },

@@ -381,7 +381,8 @@ describe('TunisMap (web)', () => {
           [10.18, 36.8],
           [10.3, 36.9],
         ],
-        { padding: { top: 124, right: 76, bottom: 400, left: 60 }, maxZoom: 15 },
+        // At once: a second click on the map would stop a moving camera half way.
+        { padding: { top: 124, right: 76, bottom: 400, left: 60 }, maxZoom: 15, animate: false },
       );
       expect(recenter()).toBeNull();
 

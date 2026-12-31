@@ -223,8 +223,12 @@ for (const code of ['fr', 'ar'] as const) {
       expect(after.filter((m) => left.some((l) => l.x === m.x && l.y === m.y))).toHaveLength(1);
       if (SHOTS_DIR) await page.screenshot({ path: `${SHOTS_DIR}/recenter-${code}-moved.png` });
 
-      // A double click: the button is gone for its second click, which must not zoom the map.
-      await button.dblclick();
+      // A double click, as a hand makes it: the button is gone for the second click, which must
+      // neither zoom the map nor leave it short of the markers.
+      await button.click();
+      await page.waitForTimeout(120);
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
       // Long enough for a zoom to start, which would bring the button back.
       await page.waitForTimeout(1_000);
 

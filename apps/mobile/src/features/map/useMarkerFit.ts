@@ -45,6 +45,8 @@ export function useMarkerFit({
   fit: (
     bounds: Bounds,
     padding: ReturnType<typeof fitPadding>,
+    /** The button's fit, which must not be animated: a second click would stop it half way. */
+    atOnce: boolean,
   ) => Pick<FittedCamera, 'box' | 'maxZoom'>;
 }) {
   const direction = useDirection();
@@ -67,13 +69,17 @@ export function useMarkerFit({
   const fittedIds = useRef<string>(undefined);
 
   const run = useCallback(
-    (box?: Bounds) => {
+    (box?: Bounds, atOnce = false) => {
       const { markers: points = [], fit: move } = latest.current;
       if (!enabled || points.length === 0) return;
       const bounds = box ?? boundsOf(points);
       fitted.current = bounds;
       const padding = fitPadding({ insetBottom, mapHeight, ornamentTop, buttonSide });
-      camera.current = { ...move(tallEnough(bounds), padding), padding, markers: points };
+      camera.current = {
+        ...move(tallEnough(bounds), padding, atOnce),
+        padding,
+        markers: points,
+      };
     },
     [enabled, insetBottom, mapHeight, ornamentTop, buttonSide],
   );
@@ -120,7 +126,7 @@ export function useMarkerFit({
   const onPress = () => {
     userMoved.current = false;
     setMovedFrom(undefined);
-    run();
+    run(undefined, true);
   };
   const shown = place && enabled && markers?.length && movedFrom === idsKey;
 
