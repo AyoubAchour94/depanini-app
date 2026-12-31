@@ -13,9 +13,13 @@ export function openLegalUrl(url: string) {
 
 /** "By creating an account you accept the Terms and the Privacy policy", the two names tappable. */
 export function TermsConsent() {
+  // `Trans` does not follow language changes itself. Passing it `t` also gives the React
+  // Compiler a value that changes with the language, so it does not reuse the old sentence.
+  const { t } = useTranslation();
   return (
     <Text variant="caption" tone="muted" style={{ textAlign: 'center' }}>
       <Trans
+        t={t}
         i18nKey="legal:consent"
         components={{
           terms: (

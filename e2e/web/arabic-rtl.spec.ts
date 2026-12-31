@@ -79,6 +79,11 @@ test('signs in and shows the home map in Arabic, right to left', async ({ page }
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   expect(await fontOf(page, 'سجّل الدخول للمتابعة.')).toContain('IBMPlexSansArabic');
+  // The terms line too, mounted with the first render, before the phone's language applied.
+  await expect(page.getByText(/بإنشائك حسابًا، فإنك توافق على/)).toBeVisible();
+  for (const name of ['شروط الاستخدام', 'سياسة الخصوصية']) {
+    await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+  }
 
   // The email field's label sits at the right edge of the form, as Arabic reads.
   const emailField = field(page, 'البريد الإلكتروني');
