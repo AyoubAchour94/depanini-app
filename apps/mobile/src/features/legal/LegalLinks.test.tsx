@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { Dimensions, Linking, StyleSheet } from 'react-native';
 
 import { env } from '@/config/env';
 import { i18n } from '@/i18n';
@@ -67,6 +67,27 @@ describe('legal links', () => {
       await fireEvent.press(screen.getByRole('link', { name: privacy }));
       expect(openURL).toHaveBeenLastCalledWith(env.privacyUrl);
     }
+  });
+
+  // A phone takes a tap on a link anywhere in its line, so the line is what must be 44 high. The
+  // links have it too: on Android a span's own line height would win over the sentence's.
+  it.each([1, 1.3, 1.6])('gives the links 44 high lines at font scale %s', async (fontScale) => {
+    const window = jest
+      .spyOn(Dimensions, 'get')
+      .mockReturnValue({ width: 360, height: 640, scale: 2, fontScale });
+    await render(
+      <ThemeProvider>
+        <TermsConsent />
+      </ThemeProvider>,
+    );
+    const lineHeight = (element: ReturnType<typeof screen.getByText>) =>
+      StyleSheet.flatten(element.props.style).lineHeight as number;
+    const sentence = lineHeight(screen.getByText(/By creating an account/));
+    expect(sentence * fontScale).toBeGreaterThanOrEqual(44);
+    for (const name of ['Terms', 'Privacy policy']) {
+      expect(lineHeight(screen.getByRole('link', { name }))).toBe(sentence);
+    }
+    window.mockRestore();
   });
 
   it('opens both pages from the Account "Legal" section', async () => {
