@@ -52,3 +52,38 @@ describe('the Auth emulator address', () => {
     expect(emulatorUrl('web', false)).toBeUndefined();
   });
 });
+
+describe('the legal page addresses', () => {
+  const env = process.env;
+
+  afterEach(() => {
+    process.env = env;
+  });
+
+  function urls(privacy?: string, terms?: string) {
+    process.env = { ...env, EXPO_PUBLIC_PRIVACY_URL: privacy, EXPO_PUBLIC_TERMS_URL: terms };
+    let read: string[] = [];
+    jest.isolateModules(() => {
+      const { privacyUrl, termsUrl } = jest.requireActual<typeof import('./env')>('./env').env;
+      read = [privacyUrl, termsUrl];
+    });
+    return read;
+  }
+
+  const DEFAULTS = [
+    'https://ayoubachour94.github.io/depanini-app/legal/privacy-{lang}/',
+    'https://ayoubachour94.github.io/depanini-app/legal/terms-{lang}/',
+  ];
+
+  it('default to the GitHub Pages of the reader’s language', () => {
+    expect(urls()).toEqual(DEFAULTS);
+    expect(urls('', 'not an address')).toEqual(DEFAULTS);
+  });
+
+  it.each([
+    ['https://example.com/privacy', 'https://example.com/terms'],
+    ['https://example.com/{lang}/privacy', 'https://example.com/terms?lang={lang}'],
+  ])('can be overridden with %s', (privacy, terms) => {
+    expect(urls(privacy, terms)).toEqual([privacy, terms]);
+  });
+});

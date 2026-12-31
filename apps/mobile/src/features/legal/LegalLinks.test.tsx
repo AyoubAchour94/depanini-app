@@ -1,11 +1,17 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Linking } from 'react-native';
 
-import { env } from '@/config/env';
-import { i18n } from '@/i18n';
+import { i18n, LANGUAGE_CODES } from '@/i18n';
 import { ThemeProvider } from '@/theme/theme';
 
-import { LegalSection, TermsConsent } from './LegalLinks';
+import { LegalSection, openLegalUrl, TermsConsent } from './LegalLinks';
+
+const PAGES = 'https://ayoubachour94.github.io/depanini-app';
+
+/** The published page of a language by default. */
+const page = (name: 'terms' | 'privacy', language: string) => `${PAGES}/legal/${name}-${language}/`;
 
 let openURL: jest.SpyInstance;
 
@@ -19,9 +25,34 @@ afterEach(async () => {
 });
 
 describe('legal links', () => {
-  it('defaults to the published GitHub Pages addresses', () => {
-    expect(env.termsUrl).toBe('https://ayoubachour94.github.io/depanini-app/legal/terms-en/');
-    expect(env.privacyUrl).toBe('https://ayoubachour94.github.io/depanini-app/legal/privacy-en/');
+  it.each(LANGUAGE_CODES.flatMap((code) => [`terms-${code}`, `privacy-${code}`]))(
+    'has the default page %s in docs/legal, at the address the app opens',
+    (name) => {
+      const source = readFileSync(
+        join(__dirname, '../../../../../docs/legal', `${name}.md`),
+        'utf8',
+      );
+      expect(source).toMatch(new RegExp(`^permalink: /legal/${name}/\r?$`, 'm'));
+    },
+  );
+
+  // As the app's texts: a regional variant gets its language, anything else French.
+  it.each([
+    ['en-GB', 'en'],
+    ['ar-TN', 'ar'],
+    ['de', 'fr'],
+  ])('opens the %s reader the %s page', async (language, expected) => {
+    await i18n.changeLanguage(language);
+    openLegalUrl('https://example.com/{lang}/terms?lang={lang}');
+    expect(openURL).toHaveBeenLastCalledWith(
+      `https://example.com/${expected}/terms?lang=${expected}`,
+    );
+  });
+
+  it('opens a fixed address as it is', async () => {
+    await i18n.changeLanguage('ar');
+    openLegalUrl('https://example.com/terms');
+    expect(openURL).toHaveBeenLastCalledWith('https://example.com/terms');
   });
 
   it('opens the Terms and the Privacy policy from the sign-up notice', async () => {
@@ -33,10 +64,10 @@ describe('legal links', () => {
     expect(screen.getByText(/By creating an account you accept the/)).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('link', { name: 'Terms' }));
-    expect(openURL).toHaveBeenLastCalledWith(env.termsUrl);
+    expect(openURL).toHaveBeenLastCalledWith(page('terms', 'en'));
 
     await fireEvent.press(screen.getByRole('link', { name: 'Privacy policy' }));
-    expect(openURL).toHaveBeenLastCalledWith(env.privacyUrl);
+    expect(openURL).toHaveBeenLastCalledWith(page('privacy', 'en'));
   });
 
   // The app's first render is in French, before the phone's language or the saved one applies.
@@ -63,13 +94,13 @@ describe('legal links', () => {
       expect(screen.getByText(sentence)).toBeOnTheScreen();
 
       await fireEvent.press(screen.getByRole('link', { name: terms }));
-      expect(openURL).toHaveBeenLastCalledWith(env.termsUrl);
+      expect(openURL).toHaveBeenLastCalledWith(page('terms', language));
       await fireEvent.press(screen.getByRole('link', { name: privacy }));
-      expect(openURL).toHaveBeenLastCalledWith(env.privacyUrl);
+      expect(openURL).toHaveBeenLastCalledWith(page('privacy', language));
     }
   });
 
-  it('opens both pages from the Account "Legal" section', async () => {
+  it('opens both pages from the Account "Legal" section, also after a language switch', async () => {
     await render(
       <ThemeProvider>
         <LegalSection />
@@ -77,11 +108,17 @@ describe('legal links', () => {
     );
     expect(screen.getByText('Legal')).toBeOnTheScreen();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Terms of use' }));
-    expect(openURL).toHaveBeenLastCalledWith(env.termsUrl);
-
-    await fireEvent.press(screen.getByRole('button', { name: 'Privacy policy' }));
-    expect(openURL).toHaveBeenLastCalledWith(env.privacyUrl);
+    for (const [language, terms, privacy] of [
+      ['en', 'Terms of use', 'Privacy policy'],
+      ['ar', i18n.t('legal:terms', { lng: 'ar' }), i18n.t('legal:privacy', { lng: 'ar' })],
+      ['fr', i18n.t('legal:terms', { lng: 'fr' }), i18n.t('legal:privacy', { lng: 'fr' })],
+    ] as const) {
+      await act(() => i18n.changeLanguage(language));
+      await fireEvent.press(screen.getByRole('button', { name: terms }));
+      expect(openURL).toHaveBeenLastCalledWith(page('terms', language));
+      await fireEvent.press(screen.getByRole('button', { name: privacy }));
+      expect(openURL).toHaveBeenLastCalledWith(page('privacy', language));
+    }
   });
 
   it('does not crash when the browser cannot open the page', async () => {
