@@ -1,4 +1,4 @@
-import type { LatLng } from '@depanini/shared';
+import { haversineM, type LatLng } from '@depanini/shared';
 
 export type MapMarkerKind = 'pickup' | 'dropoff' | 'truck';
 
@@ -29,6 +29,11 @@ export interface TunisMapProps {
   fitToMarkers?: boolean;
   /** Height (px) of what covers the bottom of the map (the sheet); the fit keeps the markers above it. */
   fitInsetBottom?: number;
+  /**
+   * With `fitToMarkers`: once the user has moved the map, show a button that fits all
+   * markers again and turns following back on.
+   */
+  recenterButton?: boolean;
   /** Extra px to move the Mapbox logo and attribution down, for a tall banner in the top row (the driver's navigation banner). */
   ornamentOffset?: number;
 }
@@ -51,6 +56,8 @@ export function markerIdsKey(markers: MapMarker[] | undefined): string {
  * They sit at the end of the screen under the floating controls, not at the bottom where the sheet is.
  */
 export const ORNAMENT_TOP = 72;
+/** The top bar (back, pill or banner) ends this far above the logo. */
+const TOP_BAR_GAP = 12;
 
 /** The strip (px) between the paddings that the margins are shrunk to keep for the markers. */
 const FIT_ROOM = 80;
@@ -60,6 +67,41 @@ const FIT_LEAST_ROOM = 24;
 const UNDER_LOGO = 52;
 /** Half the truck marker and a gap: the least a marker's center keeps from an edge. */
 const MARKER_CLEARANCE = 24;
+
+/** The re-center button: a round floating control, and its distance from the sheet and the side. */
+const RECENTER_SIZE = 48;
+export const RECENTER_GAP = 8;
+/** What the markers keep free on the button's side: the button and a whole marker beside it. */
+const BESIDE_BUTTON = RECENTER_GAP + RECENTER_SIZE + 20;
+
+/**
+ * Where the re-center button goes: just above the sheet at the end side, or at the start
+ * side when the Mapbox logo and attribution (physically at the top right, `logoHeight`
+ * tall) reach that far down. Null when the sheet leaves no room under the top bar.
+ */
+export function recenterPlace({
+  mapHeight,
+  insetBottom = 0,
+  ornamentTop,
+  logoHeight,
+  direction,
+}: {
+  mapHeight: number;
+  insetBottom?: number;
+  ornamentTop: number;
+  logoHeight: number;
+  direction: 'ltr' | 'rtl';
+}): { side: 'start' | 'end'; physicalSide: 'left' | 'right'; bottom: number } | null {
+  const bottom = insetBottom + RECENTER_GAP;
+  const top = mapHeight - bottom - RECENTER_SIZE;
+  // A sliver of map stays between the top bar and the button.
+  if (top < ornamentTop - TOP_BAR_GAP + 4) return null;
+  // Right to left, the end side is the left one, which the logo is never on.
+  const underLogo = direction === 'ltr' && top < ornamentTop + logoHeight;
+  const side = underLogo ? 'start' : 'end';
+  const physicalSide = (side === 'end') === (direction === 'ltr') ? 'right' : 'left';
+  return { side, physicalSide, bottom };
+}
 
 /**
  * The padding of a fit: `FIT_PADDING` all around. With `insetBottom` px of the map
@@ -75,13 +117,20 @@ export function fitPadding({
   insetBottom = 0,
   mapHeight,
   ornamentTop = ORNAMENT_TOP,
-}: { insetBottom?: number; mapHeight?: number; ornamentTop?: number } = {}) {
+  buttonSide,
+}: {
+  insetBottom?: number;
+  mapHeight?: number;
+  ornamentTop?: number;
+  /** The side the re-center button takes, if there is one: the markers stay beside it. */
+  buttonSide?: 'left' | 'right';
+} = {}) {
   if (insetBottom <= 0) return FIT_PADDING;
   const padding = (top: number, bottom: number, right = FIT_PADDING, left = FIT_PADDING) => ({
     top,
-    right,
+    right: buttonSide === 'right' ? Math.max(right, BESIDE_BUTTON) : right,
     bottom: insetBottom + bottom,
-    left,
+    left: buttonSide === 'left' ? Math.max(left, BESIDE_BUTTON) : left,
   });
   const comfortable = padding(ornamentTop + UNDER_LOGO, FIT_PADDING);
   if (!mapHeight) return comfortable;
@@ -138,18 +187,87 @@ export function widenBounds(bounds: Bounds): Bounds {
   };
 }
 
+/** A fit as it was made: the box and padding given to the map, and the markers then. */
+export interface FittedCamera {
+  box: Bounds;
+  padding: ReturnType<typeof fitPadding>;
+  /** The closest zoom the fit was allowed, if it was capped. */
+  maxZoom?: number;
+  markers: MapMarker[];
+}
+
+/**
+ * A marker that has driven less than this (m) since the fit does not count as slipped:
+ * the fixes of a parked truck, each up to 50 m off, are no farther apart.
+ */
+const GPS_NOISE_M = 100;
+/** From a marker's center to its edge. */
+const markerRadius = (kind: MapMarkerKind) => (kind === 'truck' ? 17 : 12);
+
+/** Web Mercator, the world as a square of side 1, which Mapbox draws 512 * 2^zoom px wide. */
+function mercator({ latitude, longitude }: LatLng): [number, number] {
+  const sin = Math.sin((latitude * Math.PI) / 180);
+  return [(longitude + 180) / 360, 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)];
+}
+
+/**
+ * Whether a marker that drove on is now partly under the sheet or the top bar, or off
+ * the sides of the map: where it is drawn on the camera of the fit. The slack of
+ * `nextBounds` is a share of the box's larger side, which on the thin side of a route
+ * can be more than the margin there.
+ */
+export function hasSlippedOut(
+  markers: MapMarker[],
+  fitted: FittedCamera,
+  {
+    width,
+    height,
+    insetBottom = 0,
+    ornamentTop,
+  }: { width: number; height: number; insetBottom?: number; ornamentTop: number },
+): boolean {
+  const { box, padding, maxZoom = 22 } = fitted;
+  // One number all around: there is no sheet, or no strip of free map to keep to.
+  if (typeof padding === 'number') return false;
+  const [west, north] = mercator({ latitude: box.north, longitude: box.west });
+  const [east, south] = mercator({ latitude: box.south, longitude: box.east });
+  const roomX = width - padding.left - padding.right;
+  const roomY = height - padding.top - padding.bottom;
+  const scale = Math.min(roomX / (east - west), roomY / (south - north), 512 * 2 ** maxZoom);
+  return markers.some(({ id, kind, coordinate }) => {
+    const before = fitted.markers.find((m) => m.id === id);
+    if (before && haversineM(before.coordinate, coordinate) <= GPS_NOISE_M) return false;
+    const [x, y] = mercator(coordinate);
+    const px = padding.left + roomX / 2 + (x - (west + east) / 2) * scale;
+    const py = padding.top + roomY / 2 + (y - (north + south) / 2) * scale;
+    const radius = markerRadius(kind);
+    return (
+      px < radius ||
+      px > width - radius ||
+      py < ornamentTop - TOP_BAR_GAP + radius ||
+      py > height - insetBottom - radius
+    );
+  });
+}
+
 /**
  * The box to fit next, or nothing while the camera fitted to `fitted` still does.
- * It does until a marker leaves that box by more than a tenth of its larger side, or
+ * It does until a marker has `slipped` out of the free part of the map
+ * (`hasSlippedOut`), leaves that box by more than a tenth of its larger side, or
  * the markers close in to under a third of that side, so the map can zoom in. Both
  * go by the larger side: on an almost straight east-west or north-south route the
  * other one is next to nothing, and every bend of the road would move the camera.
  */
-export function nextBounds(fitted: Bounds, markers: MapMarker[]): Bounds | undefined {
+export function nextBounds(
+  fitted: Bounds,
+  markers: MapMarker[],
+  slipped = false,
+): Bounds | undefined {
   const now = boundsOf(markers);
   const side = largerSide(fitted);
   const slack = Math.max(side * 0.1, 0.001);
   if (
+    slipped ||
     now.west < fitted.west - slack ||
     now.east > fitted.east + slack ||
     now.south < fitted.south - slack ||

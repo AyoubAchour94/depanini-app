@@ -107,6 +107,7 @@ export function RequestDetailsScreen({ id }: { id: string }) {
         markers={markers}
         fitToMarkers
         fitInsetBottom={firstSnap}
+        recenterButton
         topStart={<BackButton onPress={goBack} />}
         pill={
           remaining === null ? undefined : <Pill label={t.timeLeft(formatRemaining(remaining))} />

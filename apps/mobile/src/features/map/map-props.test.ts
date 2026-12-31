@@ -1,4 +1,11 @@
-import { boundsOf, fitPadding, nextBounds, type Bounds, type MapMarker } from './map-props';
+import {
+  boundsOf,
+  fitPadding,
+  nextBounds,
+  recenterPlace,
+  type Bounds,
+  type MapMarker,
+} from './map-props';
 
 /** The height (px) left for the markers between the paddings of a fit. */
 function room(height: number, insetBottom: number, ornamentTop = 72) {
@@ -144,4 +151,53 @@ describe('nextBounds over a trip', () => {
       );
     },
   );
+});
+
+describe('recenterPlace', () => {
+  const place = (mapHeight: number, insetBottom: number, over: object = {}) =>
+    recenterPlace({
+      mapHeight,
+      insetBottom,
+      ornamentTop: 72,
+      logoHeight: 68,
+      direction: 'ltr',
+      ...over,
+    });
+
+  it('sits just above the sheet at the end side, the other side in Arabic', () => {
+    expect(place(640, 340)).toEqual({ side: 'end', physicalSide: 'right', bottom: 348 });
+    expect(place(640, 340, { direction: 'rtl' })).toEqual({
+      side: 'end',
+      physicalSide: 'left',
+      bottom: 348,
+    });
+  });
+
+  it('goes to the start side when the logo reaches down to it, but not in Arabic', () => {
+    // 640 - 448 leaves 192: the button's top would be at 136, under the logo's 140.
+    expect(place(640, 448)).toEqual({ side: 'start', physicalSide: 'left', bottom: 456 });
+    expect(place(640, 448, { direction: 'rtl' })).toMatchObject({ side: 'end' });
+  });
+
+  it('is not shown when the sheet leaves no room under the top bar', () => {
+    // The top bar ends at 60; the button, its gap to the sheet and to the bar need 60.
+    expect(place(640, 520)).not.toBeNull();
+    expect(place(640, 521)).toBeNull();
+    // A tall banner at large text.
+    expect(place(640, 343, { ornamentTop: 260 })).toBeNull();
+  });
+});
+
+describe('fitPadding beside the re-center button', () => {
+  it.each([
+    [640, 340],
+    [640, 448],
+    [640, 500],
+  ])('keeps a whole marker beside it: %ipx map, %ipx sheet', (mapHeight, insetBottom) => {
+    for (const buttonSide of ['left', 'right'] as const) {
+      const padding = fitPadding({ mapHeight, insetBottom, buttonSide });
+      // 8px from the edge, 48px of button and half the truck marker.
+      expect(typeof padding === 'number' ? 0 : padding[buttonSide]).toBeGreaterThanOrEqual(73);
+    }
+  });
 });

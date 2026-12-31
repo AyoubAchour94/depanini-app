@@ -9,9 +9,12 @@ import { useTheme } from '@/theme/theme';
 import { mapStyleUrl } from './map-style';
 import { markerColors } from './marker-colors';
 import { FIT_MAX_ZOOM, ORNAMENT_TOP, type TunisMapProps } from './map-props';
+import { RecenterButton } from './RecenterButton';
 import { useMarkerFit } from './useMarkerFit';
 
 const DEFAULT_ZOOM = 14;
+/** Mapbox GL stacks the logo and the attribution: this many px of height. */
+const LOGO_HEIGHT = 68;
 
 function createMarkerElement(): HTMLDivElement {
   const el = document.createElement('div');
@@ -39,6 +42,7 @@ export function TunisMap({
   markers,
   fitToMarkers,
   fitInsetBottom,
+  recenterButton,
   ornamentOffset = 0,
 }: TunisMapProps) {
   const theme = useTheme();
@@ -134,7 +138,8 @@ export function TunisMap({
 
   // Mapbox GL only follows the window's size, not its container's (a header that hides
   // after the map is created, say): tell it, or it draws and fits for the old one.
-  const [mapHeight, setMapHeight] = useState<number>();
+  const [size, setSize] = useState<{ width: number; height: number }>();
+  const mapHeight = size?.height;
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -142,7 +147,8 @@ export function TunisMap({
       // A screen out of view has no size: keep the last one.
       if (!element.clientWidth || !element.clientHeight) return;
       map.current?.resize();
-      setMapHeight(element.clientHeight);
+      const { clientWidth: width, clientHeight: height } = element;
+      setSize((old) => (old?.width === width && old.height === height ? old : { width, height }));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -151,15 +157,19 @@ export function TunisMap({
     return () => observer.disconnect();
   }, [accessToken]);
 
-  const onUserMove = useMarkerFit({
+  const { onUserMove, recenter } = useMarkerFit({
     markers,
     // Not before the map has a height: the margins for it are unknown, and Mapbox GL
     // refuses a fit whose padding does not fit.
     enabled: fitToMarkers && mapHeight !== undefined,
     insetBottom: fitInsetBottom,
+    mapWidth: size?.width,
     mapHeight,
     ornamentTop: ORNAMENT_TOP + ornamentOffset,
-    fit: ({ west, south, east, north }, padding) => {
+    logoHeight: LOGO_HEIGHT,
+    recenterButton,
+    fit: (box, padding) => {
+      const { west, south, east, north } = box;
       map.current?.fitBounds(
         [
           [west, south],
@@ -167,6 +177,7 @@ export function TunisMap({
         ],
         { padding, maxZoom: FIT_MAX_ZOOM },
       );
+      return { box, maxZoom: FIT_MAX_ZOOM };
     },
   });
   useEffect(() => {
@@ -188,6 +199,7 @@ export function TunisMap({
     <>
       <style>{`.mapboxgl-ctrl-top-left,.mapboxgl-ctrl-top-right{top:${ORNAMENT_TOP + ornamentOffset}px}`}</style>
       <div ref={container} style={{ position: 'absolute', inset: 0, zIndex: 0 }} />
+      {recenter ? <RecenterButton {...recenter} /> : null}
     </>
   );
 }

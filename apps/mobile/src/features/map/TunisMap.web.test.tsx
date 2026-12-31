@@ -7,6 +7,11 @@ import type { MapMarker, TunisMapProps } from './map-props';
 import { TunisMap } from './TunisMap.web';
 
 jest.mock('mapbox-gl/dist/mapbox-gl.css', () => ({}), { virtual: true });
+// The button over the map, as the browser draws it.
+jest.mock('react-native', () => jest.requireActual('react-native-web'));
+// The direction module's restart of a native app, which a browser does not have.
+jest.mock('expo', () => ({ reloadAppAsync: jest.fn() }));
+jest.mock('expo-constants', () => ({ __esModule: true, default: {}, ExecutionEnvironment: {} }));
 
 let mockScheme: 'light' | 'dark' = 'light';
 jest.mock('@/theme/theme', () => ({
@@ -133,6 +138,10 @@ describe('TunisMap (web)', () => {
     });
   }
 
+  let host: HTMLDivElement;
+  const recenter = () =>
+    host.querySelector<HTMLElement>('[role="button"][aria-label="Recenter the map"]');
+
   function resize(height: number) {
     mockSize = { width: 414, height };
     act(() => mockResized());
@@ -143,7 +152,8 @@ describe('TunisMap (web)', () => {
     mockScheme = 'light';
     mockMaps.length = 0;
     mockMarkers.length = 0;
-    root = createRoot(document.createElement('div'));
+    host = document.createElement('div');
+    root = createRoot(host);
   });
 
   afterEach(() => {
@@ -342,5 +352,55 @@ describe('TunisMap (web)', () => {
     resize(736);
 
     expect(mockMaps[0]!.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['dragstart', 'zoomstart'])(
+    'offers to re-center after the user moved the map (%s), and follows again when tapped',
+    (event) => {
+      const button = { ...route, recenterButton: true, fitInsetBottom: 340 };
+      render(button);
+      const map = mockMaps[0]!;
+      // Its own camera moves are not the user's.
+      act(() => map.handlers['zoomstart']!({}));
+      expect(recenter()).toBeNull();
+
+      act(() => map.handlers[event]!({ originalEvent: {} }));
+      expect(recenter()).not.toBeNull();
+      // Beside the map's own element, so that a tap on it is no gesture on the map.
+      expect(recenter()!.parentElement!.parentElement).toBe(host);
+
+      const away = [pickup, { ...truck, coordinate: { latitude: 36.9, longitude: 10.3 } }];
+      render({ ...button, markers: away });
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      act(() => recenter()!.click());
+
+      expect(map.fitBounds).toHaveBeenCalledTimes(2);
+      expect(map.fitBounds).toHaveBeenLastCalledWith(
+        [
+          [10.18, 36.8],
+          [10.3, 36.9],
+        ],
+        { padding: { top: 124, right: 76, bottom: 400, left: 60 }, maxZoom: 15 },
+      );
+      expect(recenter()).toBeNull();
+
+      render(button);
+      expect(map.fitBounds).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it('keeps a truck on a sharp bend of an east-west route above the sheet', () => {
+    const along = (latitude: number, longitude: number) => ({
+      ...route,
+      markers: [pickup, { ...truck, coordinate: { latitude, longitude } }],
+    });
+    render(along(36.83, 10.33));
+    const fit = mockMaps[0]!.fitBounds;
+
+    // South of the fitted box by less than a tenth of its width, more than the margin there.
+    render(along(36.794, 10.3));
+
+    expect(fit).toHaveBeenCalledTimes(2);
   });
 });

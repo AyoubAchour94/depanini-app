@@ -1,38 +1,65 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { useDirection } from '@/i18n/direction';
 
 import {
   boundsOf,
   fitPadding,
+  hasSlippedOut,
   markerIdsKey,
   nextBounds,
+  recenterPlace,
   type Bounds,
+  type FittedCamera,
   type MapMarker,
 } from './map-props';
 
 /**
  * When `TunisMap` (native and web) fits its camera to the markers; see
- * `TunisMapProps.fitToMarkers`. `fit` moves the camera. Call the result when the
- * user moves the map.
+ * `TunisMapProps.fitToMarkers`. `fit` moves the camera and returns the box it
+ * showed. Call `onUserMove` when the user moves the map; `recenter` is then the
+ * place of the button that brings the markers back, and what it does.
  */
 export function useMarkerFit({
   markers,
   enabled,
   insetBottom,
+  mapWidth,
   mapHeight,
   ornamentTop,
+  logoHeight,
+  recenterButton,
   fit,
 }: {
   markers: MapMarker[] | undefined;
   enabled: boolean | undefined;
   insetBottom: number | undefined;
-  /** Unknown until the map is laid out. */
+  /** Unknown, like the height, until the map is laid out. */
+  mapWidth: number | undefined;
   mapHeight: number | undefined;
   ornamentTop: number;
-  fit: (bounds: Bounds, padding: ReturnType<typeof fitPadding>) => void;
+  /** How far the Mapbox logo and attribution reach below `ornamentTop`. */
+  logoHeight: number;
+  recenterButton: boolean | undefined;
+  fit: (
+    bounds: Bounds,
+    padding: ReturnType<typeof fitPadding>,
+  ) => Pick<FittedCamera, 'box' | 'maxZoom'>;
 }) {
+  const direction = useDirection();
+  // No button where the route is fitted on the whole map: it could be on a marker.
+  const place =
+    recenterButton &&
+    mapHeight &&
+    typeof fitPadding({ insetBottom, mapHeight, ornamentTop }) !== 'number'
+      ? recenterPlace({ mapHeight, insetBottom, ornamentTop, logoHeight, direction })
+      : null;
+  const buttonSide = place?.physicalSide;
+
   // Read the coordinates and `fit` through a ref: a moved marker alone must not refit.
   const latest = useRef({ markers, fit });
   const fitted = useRef<Bounds>(undefined);
+  const camera = useRef<FittedCamera>(undefined);
   const userMoved = useRef(false);
   const fittedIds = useRef<string>(undefined);
 
@@ -42,9 +69,10 @@ export function useMarkerFit({
       if (!enabled || points.length === 0) return;
       const bounds = box ?? boundsOf(points);
       fitted.current = bounds;
-      move(bounds, fitPadding({ insetBottom, mapHeight, ornamentTop }));
+      const padding = fitPadding({ insetBottom, mapHeight, ornamentTop, buttonSide });
+      camera.current = { ...move(bounds, padding), padding, markers: points };
     },
-    [enabled, insetBottom, mapHeight, ornamentTop],
+    [enabled, insetBottom, mapHeight, ornamentTop, buttonSide],
   );
 
   useEffect(() => {
@@ -52,6 +80,10 @@ export function useMarkerFit({
   });
 
   const idsKey = markerIdsKey(markers);
+  // The route the user moved away from: its button goes when a new one is shown.
+  const [movedFrom, setMovedFrom] = useState<string>();
+  if (movedFrom !== undefined && movedFrom !== idsKey) setMovedFrom(undefined);
+
   useEffect(() => {
     // A new route is shown whatever the user did with the last one.
     if (fittedIds.current !== idsKey) userMoved.current = false;
@@ -62,11 +94,31 @@ export function useMarkerFit({
   useEffect(() => {
     const points = latest.current.markers ?? [];
     if (userMoved.current || !fitted.current || points.length === 0) return;
-    const box = nextBounds(fitted.current, points);
+    const slipped =
+      !!camera.current &&
+      !!mapWidth &&
+      !!mapHeight &&
+      hasSlippedOut(points, camera.current, {
+        width: mapWidth,
+        height: mapHeight,
+        insetBottom,
+        ornamentTop,
+      });
+    const box = nextBounds(fitted.current, points, slipped);
     if (box) run(box);
-  }, [markers, run]);
+  }, [markers, run, mapWidth, mapHeight, insetBottom, ornamentTop]);
 
-  return useCallback(() => {
+  const onUserMove = useCallback(() => {
     userMoved.current = true;
+    setMovedFrom(fittedIds.current);
   }, []);
+
+  const onPress = () => {
+    userMoved.current = false;
+    setMovedFrom(undefined);
+    run();
+  };
+  const shown = place && enabled && markers?.length && movedFrom === idsKey;
+
+  return { onUserMove, recenter: shown ? { ...place, onPress } : null };
 }

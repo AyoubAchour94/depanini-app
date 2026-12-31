@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useColorScheme } from 'react-native';
 
-import type { MapMarker } from './map-props';
+import { i18n } from '@/i18n';
+
+import type { MapMarker, TunisMapProps } from './map-props';
 import { TunisMap } from './TunisMap';
 
 const mockFitBounds = jest.fn();
@@ -204,5 +206,103 @@ describe('TunisMap (native)', () => {
     const [[east], [west]] = mockFitBounds.mock.lastCall as [number[], number[]];
     expect(east! - west!).toBeCloseTo(0.005);
     expect(mockSetCamera).not.toHaveBeenCalled();
+  });
+
+  describe('re-center button', () => {
+    const button = () => screen.queryByRole('button', { name: 'Recenter the map' });
+    const gesture = (isGestureActive: boolean) =>
+      act(async () =>
+        screen.getByTestId('mapbox-map').props.onCameraChanged({ gestures: { isGestureActive } }),
+      );
+    const view = (props: Partial<TunisMapProps> = {}) => (
+      <TunisMap
+        accessToken="pk.test"
+        markers={[pickup, truck]}
+        fitToMarkers
+        fitInsetBottom={340}
+        recenterButton
+        {...props}
+      />
+    );
+    const moved = [pickup, { ...truck, coordinate: { latitude: 36.9, longitude: 10.3 } }];
+
+    afterEach(async () => {
+      await act(async () => void (await i18n.changeLanguage('en')));
+    });
+
+    it('appears only after the user moved the map', async () => {
+      await render(view());
+      await layout(736);
+      expect(button()).toBeNull();
+
+      // Its own camera moves are not the user's.
+      await gesture(false);
+      expect(button()).toBeNull();
+
+      await gesture(true);
+      expect(button()).toBeOnTheScreen();
+      expect(screen.getByTestId('recenter-end')).toHaveStyle({ bottom: 348, end: 8 });
+    });
+
+    it('fits all markers where they are now, follows again and goes away when tapped', async () => {
+      const { rerender } = await render(view());
+      await layout(736);
+      await gesture(true);
+      await rerender(view({ markers: moved }));
+      mockFitBounds.mockClear();
+
+      await fireEvent.press(button()!);
+
+      expect(mockFitBounds).toHaveBeenCalledTimes(1);
+      expect(mockFitBounds).toHaveBeenLastCalledWith(
+        [10.3, 36.9],
+        [10.18, 36.8],
+        [124, 76, 400, 60],
+        0,
+      );
+      expect(button()).toBeNull();
+
+      await rerender(view());
+      expect(mockFitBounds).toHaveBeenCalledTimes(2);
+    });
+
+    it('goes away when a new set of markers is shown', async () => {
+      const { rerender } = await render(view());
+      await layout(736);
+      await gesture(true);
+
+      await rerender(view({ markers: [pickup] }));
+      expect(button()).toBeNull();
+      await rerender(view());
+      expect(button()).toBeNull();
+    });
+
+    it.each([
+      ['fr', 'Recentrer la carte', 'right'],
+      ['ar', 'إعادة توسيط الخريطة', 'left'],
+    ])('is named and placed for %s', async (language, name, side) => {
+      await act(async () => void (await i18n.changeLanguage(language)));
+      await render(view());
+      await layout(736);
+      await gesture(true);
+
+      expect(screen.getByRole('button', { name })).toBeOnTheScreen();
+      const [, right, , left] = mockFitBounds.mock.lastCall![2] as number[];
+      expect({ right, left }).toMatchObject({ [side]: 76 });
+    });
+
+    it.each([
+      ['a screen without it', { recenterButton: false }],
+      ['the center pin', { markers: undefined, fitToMarkers: false }],
+      ['a map the sheet covers', { fitInsetBottom: 700 }],
+      // Room for the button, none for a strip of markers beside it.
+      ['a map with no strip for the route', { fitInsetBottom: 620 }],
+    ])('is never shown on %s', async (_name, props) => {
+      await render(view(props));
+      await layout(736);
+      await gesture(true);
+
+      expect(button()).toBeNull();
+    });
   });
 });

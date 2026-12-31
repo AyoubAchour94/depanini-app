@@ -9,10 +9,13 @@ import { useTheme } from '@/theme/theme';
 
 import { mapStyleUrl } from './map-style';
 import { markerColors } from './marker-colors';
-import { ORNAMENT_TOP, widenBounds, type TunisMapProps } from './map-props';
+import { FIT_MAX_ZOOM, ORNAMENT_TOP, widenBounds, type TunisMapProps } from './map-props';
+import { RecenterButton } from './RecenterButton';
 import { useMarkerFit } from './useMarkerFit';
 
 const DEFAULT_ZOOM = 14;
+/** The logo and the attribution are side by side on this many px of height. */
+const LOGO_HEIGHT = 32;
 
 /**
  * Full-screen Mapbox map. It draws no center pin of its own: screens put a
@@ -26,6 +29,7 @@ export function TunisMap({
   markers,
   fitToMarkers,
   fitInsetBottom,
+  recenterButton,
   ornamentOffset = 0,
 }: TunisMapProps) {
   const theme = useTheme();
@@ -34,17 +38,21 @@ export function TunisMap({
   // Idempotent; must run before the native MapView mounts.
   void Mapbox.setAccessToken(accessToken);
 
-  const [mapHeight, setMapHeight] = useState<number>();
-  const onUserMove = useMarkerFit({
+  const [size, setSize] = useState<{ width: number; height: number }>();
+  const { onUserMove, recenter } = useMarkerFit({
     markers,
     enabled: fitToMarkers,
     insetBottom: fitInsetBottom,
-    mapHeight,
+    mapWidth: size?.width,
+    mapHeight: size?.height,
     ornamentTop,
+    logoHeight: LOGO_HEIGHT,
+    recenterButton,
     // Only ever `fitBounds`: a camera stop with a center and a padding leaves that padding
     // on the native camera, and the next fit adds its own on top of it.
     fit: (bounds, padding) => {
-      const { west, south, east, north } = widenBounds(bounds);
+      const box = widenBounds(bounds);
+      const { west, south, east, north } = box;
       camera.current?.fitBounds(
         [east, north],
         [west, south],
@@ -53,15 +61,20 @@ export function TunisMap({
           : [padding.top, padding.right, padding.bottom, padding.left],
         0,
       );
+      // `widenBounds` caps the zoom on a phone; the number only bounds the prediction.
+      return { box, maxZoom: FIT_MAX_ZOOM + 1 };
     },
   });
 
   return (
-    // The wrapper reports the map's height: `MapView` keeps its own layout events.
+    // The wrapper reports the map's size: `MapView` keeps its own layout events.
     <View
       testID="map-frame"
       style={StyleSheet.absoluteFill}
-      onLayout={(e) => setMapHeight(e.nativeEvent.layout.height)}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setSize((old) => (old?.width === width && old.height === height ? old : { width, height }));
+      }}
     >
       <MapView
         style={StyleSheet.absoluteFill}
@@ -108,6 +121,7 @@ export function TunisMap({
           );
         })}
       </MapView>
+      {recenter ? <RecenterButton {...recenter} /> : null}
     </View>
   );
 }
