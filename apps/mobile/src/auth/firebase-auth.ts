@@ -50,6 +50,11 @@ export function subscribeToAuth(listener: (user: AuthUser | null) => void): () =
   return onAuthStateChanged(auth(), (user) => listener(user ? toAuthUser(user) : null));
 }
 
+/** The uid of whoever is signed in at this moment; `useAuth` only knows as of the last render. */
+export function currentUid(): string | undefined {
+  return auth().currentUser?.uid;
+}
+
 export async function signIn(email: string, password: string): Promise<void> {
   await signInWithEmailAndPassword(auth(), email, password);
 }
