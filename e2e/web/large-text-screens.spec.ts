@@ -23,6 +23,8 @@ const PHONE = { width: 360, height: 640 };
 const WIDE_PHONE = { width: 430, height: 932 };
 /** How much the second pass enlarges every text, like a large system font. */
 const LARGE_TEXT = 1.6;
+/** The screens where a price has the least room are checked at this size too. */
+const LARGEST_TEXT = 2;
 /** Long, as many Tunisian names are: it must stay readable. */
 const DRIVER_NAME = 'Abderrahmane Ben Abdallah';
 const PASSWORD = 'Passw0rd!e2e';
@@ -357,6 +359,20 @@ const lineCount = (target: Locator) =>
     Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
   );
 
+/** Enlarges a screen `check` has just seen further, to the largest size, and checks it again. */
+async function checkLargest(page: Page, where: string) {
+  await enlargeText(page, LARGEST_TEXT / LARGE_TEXT);
+  await openSheet(page);
+  await page.waitForTimeout(500);
+  await shoot(page, `${where}-largest`);
+  // The round back button's "‹" outgrows its circle at this size: known, and not about prices.
+  const problems = async () =>
+    (await layoutProblems(page)).filter((problem) => !problem.startsWith('"‹"'));
+  await expect
+    .soft(async () => expect(await problems()).toEqual([]), `${where}, largest text`)
+    .toPass({ timeout: 3_000 });
+}
+
 /** Checks the screen in view at normal and at larger text. Reload before the next screen. */
 async function check(
   page: Page,
@@ -496,6 +512,7 @@ for (const app of ['customer', 'driver'] as const) {
             `${copy(code, 'request').vehicleOptions.suv_van} · ${copy(code, 'request').problemOptions.out_of_fuel}`,
           );
           expect.soft(await lineCount(title), `${code} offer title`).toBeLessThanOrEqual(2);
+          await checkLargest(page, where('offer'));
 
           // Account, with an email that needs several lines and the truck's plate.
           state.email = `karim.ben-salah.depannage@example-remorquage.tn`;
@@ -605,6 +622,7 @@ for (const app of ['customer', 'driver'] as const) {
           await button(home.next).click();
           await expect(button(home.increaseFare)).toBeVisible();
           await check(page, where('fare'), { sheet: true });
+          await checkLargest(page, where('fare'));
 
           // The active request: waiting with an offer, assigned, then over.
           const openActive = async () => {

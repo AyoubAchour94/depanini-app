@@ -97,7 +97,7 @@ export function OfferActions({
 }) {
   const t = useDriverStrings();
   // The width of each title on one line: where the two don't fit side by side, they
-  // take a row each, so that neither is split.
+  // take a row each, so that neither is split unless it is wider than the row itself.
   const [offerWidth, setOfferWidth] = useState(0);
   const [acceptWidth, setAcceptWidth] = useState(0);
   if (!request || offer?.status === 'pending') return null;
@@ -108,7 +108,7 @@ export function OfferActions({
     <View style={styles.actions}>
       <WidestWord words={[offerTitle]} variant="buttonBig" onWidth={setOfferWidth} />
       <WidestWord words={[acceptTitle]} variant="buttonBig" onWidth={setAcceptWidth} />
-      <View style={[styles.secondary, { minWidth: offerWidth + ROUNDING + BUTTON_SIDES }]}>
+      <View style={[styles.secondary, { flexBasis: offerWidth + ROUNDING + BUTTON_SIDES }]}>
         <Button
           kind="secondary"
           size="big"
@@ -118,7 +118,7 @@ export function OfferActions({
           onPress={() => send.mutate(fare)}
         />
       </View>
-      <View style={[styles.primary, { minWidth: acceptWidth + ROUNDING + BUTTON_SIDES }]}>
+      <View style={[styles.primary, { flexBasis: acceptWidth + ROUNDING + BUTTON_SIDES }]}>
         <Button
           size="big"
           title={acceptTitle}
@@ -209,6 +209,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 14, padding: 16, gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  secondary: { flex: 1 },
-  primary: { flex: 2 },
+  // Not a minimum width, which would win over the maximum and push a long title off screen.
+  secondary: { flexGrow: 1, flexShrink: 1, maxWidth: '100%' },
+  primary: { flexGrow: 2, flexShrink: 1, maxWidth: '100%' },
 });

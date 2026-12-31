@@ -34,7 +34,8 @@ export const enlargeText = (page: Page, factor: number) =>
  * Android and iOS that breaks it) or within 4px of its sides, no text cut short,
  * no text out of the filled box it sits in, nothing on top of anything (the map
  * sheet included), no price, plate or word and its "?" split over two lines, and
- * room between a fare and its stepper buttons. Left out: screens kept
+ * room between a fare and its stepper buttons, and nothing cut off at the side of a
+ * box that clips it. Left out: screens kept
  * mounted but hidden, the map's own elements, and the back button of the web
  * navigation header (native apps draw their own).
  */
@@ -90,6 +91,10 @@ export const layoutProblems = (page: Page) =>
       while (walker.nextNode()) nodes.push(walker.currentNode as Text);
       return nodes.filter((node) => node.data.trim() && shown(node.parentElement!));
     };
+
+    // Undo any sideways scrolling: scrolling to a control that runs off (below, on an
+    // earlier look) would hide that it does.
+    for (const el of document.querySelectorAll('*')) if (el.scrollLeft) el.scrollLeft = 0;
 
     const problems: string[] = [];
     /** The nearest box around a text that is drawn (a fill or a border): a card, a tag, a pill. */
@@ -166,6 +171,23 @@ export const layoutProblems = (page: Page) =>
         }
       }
     }
+    // A box that clips or scrolls cuts off what runs past its sides.
+    for (const node of textNodes(document.body)) {
+      const words = [...node.data.matchAll(/\S+/g)];
+      for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
+        if (getComputedStyle(up).overflowX === 'visible') continue;
+        const box = up.getBoundingClientRect();
+        const cutOff = words.some((w) =>
+          linesOf(node, w.index, w[0].length).some(
+            (r) => r.left < box.left - 1 || r.right > box.right + 1,
+          ),
+        );
+        if (cutOff) {
+          problems.push(`"${node.data}" is cut off at the side`);
+          break;
+        }
+      }
+    }
     for (const amount of document.querySelectorAll('[data-testid="fare-amount"]')) {
       if (!shown(amount)) continue;
       const figure = textNodes(amount).flatMap((node) => linesOf(node));
@@ -187,12 +209,14 @@ export const layoutProblems = (page: Page) =>
     ].filter(shown);
     for (const control of controls) {
       const name = control.textContent || control.getAttribute('aria-label');
+      // Before scrolling to it, which would also pull sideways a control that runs off.
+      const { left, right } = control.getBoundingClientRect();
       control.scrollIntoView({ block: 'center' });
       const box = control.getBoundingClientRect();
       if (box.width < 43.5 || box.height < 43.5) {
         problems.push(`"${name}": ${box.width}x${box.height} is under 44px`);
       }
-      if (box.left < -0.5 || box.right > window.innerWidth + 0.5) {
+      if (left < -0.5 || right > window.innerWidth + 0.5) {
         problems.push(`"${name}": runs off the screen`);
       }
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);

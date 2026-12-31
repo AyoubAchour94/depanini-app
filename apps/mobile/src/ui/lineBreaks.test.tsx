@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react-native';
-import { Platform, Text as RNText, StyleSheet } from 'react-native';
+import { Alert, Platform, Text as RNText, StyleSheet } from 'react-native';
 
 import { PlateText } from '@/features/profile/PlateText';
+import { confirmAccept } from '@/features/request/confirm';
 
 import { keepTogether, wordsOf } from './lineBreaks';
 import { Num } from './Num';
@@ -88,5 +89,20 @@ describe('a plate', () => {
     expect(screen.getByText('123 TU 4567').props.style).toMatchObject({
       display: 'inline-block',
     });
+  });
+});
+
+describe('a dialog with a price', () => {
+  it('keeps it together on phones only, as a web dialog can be copied from', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    void confirmAccept('Ali', 85);
+    expect(alert.mock.calls[0]![1]).toContain('85\u00a0TND');
+
+    jest.replaceProperty(Platform, 'OS', 'web');
+    const confirm = jest.fn((_message: string) => true);
+    Object.assign(window, { confirm });
+    await confirmAccept('Ali', 85);
+    expect(confirm.mock.calls[0]![0]).toContain('85 TND');
+    expect(confirm.mock.calls[0]![0]).not.toContain('\u00a0');
   });
 });

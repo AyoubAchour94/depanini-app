@@ -1,5 +1,4 @@
 import { confirmDestructive } from '@/ui/confirmDestructive';
-import { keepTogether } from '@/ui/lineBreaks';
 
 import { requestStrings as t } from './strings';
 
@@ -12,7 +11,7 @@ export function confirmDiscard(): Promise<boolean> {
 export function confirmAccept(driverName: string, fare: number): Promise<boolean> {
   return confirmDestructive(
     t.acceptTitle,
-    keepTogether(t.acceptMessage(driverName, fare)),
+    t.acceptMessage(driverName, fare),
     t.notNow,
     t.accept,
     'default',
