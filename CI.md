@@ -265,9 +265,15 @@ The privacy policy and terms (French, Arabic, English) are templates in
 2. GitHub, repo Settings, Pages: Source "Deploy from a branch", branch `main`,
    folder `/docs`, Save.
 3. The pages appear at `https://ayoubachour94.github.io/depanini-app/legal/`
-   (for example `.../legal/privacy-en/` and `.../legal/terms-en/`).
+   (for example `.../legal/privacy-fr/` and `.../legal/terms-ar/`).
 
-The apps link to those two English pages by default. To use another address
-(a custom domain, another language), set `EXPO_PUBLIC_PRIVACY_URL` and
+The mobile apps open the page in the app's language (French, Arabic or English;
+French for any other, like the app's texts). The admin links to the two English
+pages.
+
+To use another address (a custom domain), set `EXPO_PUBLIC_PRIVACY_URL` and
 `EXPO_PUBLIC_TERMS_URL` in the EAS environment (mobile) and `VITE_PRIVACY_URL`
-and `VITE_TERMS_URL` where the admin is built.
+and `VITE_TERMS_URL` where the admin is built. In the two `EXPO_PUBLIC_*`
+addresses, `{lang}` becomes `fr`, `ar` or `en` (for example
+`https://example.com/privacy-{lang}/`); an address without it is used as it is
+for every language. The `VITE_*` ones are always used as they are.
