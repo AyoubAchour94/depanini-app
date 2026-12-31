@@ -12,8 +12,8 @@ import { z } from 'zod';
  * Missing values do not crash the app: the screens that need them show what
  * is missing instead (as the Phase 1 Flutter app did).
  */
-const DEFAULT_PRIVACY_URL = 'https://ayoubachour94.github.io/depanini-app/legal/privacy-en/';
-const DEFAULT_TERMS_URL = 'https://ayoubachour94.github.io/depanini-app/legal/terms-en/';
+const DEFAULT_PRIVACY_URL = 'https://ayoubachour94.github.io/depanini-app/legal/privacy-{lang}/';
+const DEFAULT_TERMS_URL = 'https://ayoubachour94.github.io/depanini-app/legal/terms-{lang}/';
 
 const envSchema = z.object({
   mapboxAccessToken: z.string().startsWith('pk.').optional().catch(undefined),
@@ -32,7 +32,10 @@ const envSchema = z.object({
   authEmulatorUrl: z.url().optional().catch(undefined),
   /** Lets the driver app pretend to be at a chosen place in Tunisia; never on in store builds by default. */
   enableTestLocation: z.boolean(),
-  /** The published legal pages (docs/legal, see CI.md); the default is the GitHub Pages address. */
+  /**
+   * The published legal pages (docs/legal, see CI.md); the default is the GitHub Pages address.
+   * `{lang}` stands for the reader's language, filled in when a link is opened.
+   */
   privacyUrl: z.url().catch(DEFAULT_PRIVACY_URL),
   termsUrl: z.url().catch(DEFAULT_TERMS_URL),
 });
