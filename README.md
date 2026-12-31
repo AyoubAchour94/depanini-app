@@ -533,7 +533,10 @@ Already configured in `app.config.ts`:
   set at runtime from `EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN`.
 - **Firebase**: `@react-native-firebase/{app,auth,messaging}` plugins, and
   `expo-build-properties` with `useFrameworks: "dynamic"` on iOS (required by
-  React Native Firebase's Swift Package Manager setup).
+  React Native Firebase's Swift Package Manager setup) and `kotlinVersion` 2.4 on Android,
+  which its Firebase SDK needs and Expo SDK 58 doesn't have by default. `firebase` is pinned to
+  the exact version `@react-native-firebase/app` depends on: move them together, or web gets two
+  copies of `@firebase/app` and sign-in breaks.
 - **Google sign-in**: the `@react-native-google-signin/google-signin` plugin, with the
   variant's iOS URL scheme when its `GoogleService-Info.plist` has one (§3), and its iOS SDK
   from Swift Package Manager like Firebase's.
