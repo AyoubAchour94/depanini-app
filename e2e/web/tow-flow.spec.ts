@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 
+import { clickSettled } from './clickSettled';
+
 // The apps under test. `pnpm share both` serves them on 8081 and 8082.
 const CUSTOMER_URL = (process.env.E2E_CUSTOMER_URL ?? 'http://localhost:8081').replace(/\/$/, '');
 const DRIVER_URL = (process.env.E2E_DRIVER_URL ?? 'http://localhost:8082').replace(/\/$/, '');
@@ -207,7 +209,7 @@ async function requestTow(c: Page) {
   await c.getByRole('radio', { name: 'Breakdown' }).click();
   await button(c, 'Next').click();
   await expect(button(c, /^Send request · \d+ TND$/)).toBeVisible();
-  await button(c, /^Send request/).click();
+  await clickSettled(button(c, /^Send request/));
   await expect(shown(c, 'Waiting for drivers…')).toBeVisible();
 }
 
@@ -286,28 +288,28 @@ test('customer requests a tow and a driver completes it', async ({ browser }, te
       .click({ timeout: 10_000 });
     const acceptFor = d.getByRole('button', { name: /^Accept \d+ TND$/ });
     const fare = Number(/\d+/.exec(await acceptFor.innerText())![0]);
-    await acceptFor.click();
+    await clickSettled(acceptFor);
     await expect(shown(d, `Your offer: ${fare} TND`)).toBeVisible();
 
-    await button(c, 'Accept').click();
+    await clickSettled(button(c, 'Accept'));
     await expect(shown(c, 'Driver assigned')).toBeVisible();
     await expect(shown(c, 'Your driver accepted')).toBeVisible();
 
     // 5. The driver taps through the steps; the customer sees each stage live.
-    await button(d, 'Start driving').click();
+    await clickSettled(button(d, 'Start driving'));
     await expect(shown(c, 'Your driver is on the way')).toBeVisible();
-    await button(d, "I've arrived").click();
+    await clickSettled(button(d, "I've arrived"));
     await expect(shown(c, 'Your driver has arrived')).toBeVisible();
-    await button(d, 'Vehicle loaded').click();
+    await clickSettled(button(d, 'Vehicle loaded'));
     await expect(shown(c, 'Towing your vehicle')).toBeVisible();
-    await button(d, `Dropped off · cash ${fare} TND`).click();
+    await clickSettled(button(d, `Dropped off · cash ${fare} TND`));
     await expect(shown(d, 'Trip complete')).toBeVisible();
     const driverReceiptNo = await receiptNo(d);
     await expect(shown(c, 'Trip complete')).toBeVisible();
 
     // 6. The customer confirms the payment; both open the trip with its receipt.
     await expect(shown(c, new RegExp(`Did you pay ${fare} TND`))).toBeVisible();
-    await button(c, 'Yes, I paid').click();
+    await clickSettled(button(c, 'Yes, I paid'));
     await expect(shown(c, 'Payment confirmed')).toBeVisible();
 
     // Both sides rate the other. The driver tries 2 stars without a tag first.
@@ -373,7 +375,7 @@ test('customer requests a tow and a driver completes it', async ({ browser }, te
     await row.click();
     const acceptAgain = d.getByRole('button', { name: /^Accept \d+ TND$/ });
     await expect(shown(d, 'New')).toBeVisible();
-    await acceptAgain.click();
+    await clickSettled(acceptAgain);
     const offerCard = c.locator('div:visible', { hasText: driver.name }).filter({
       has: button(c, 'Accept'),
     });

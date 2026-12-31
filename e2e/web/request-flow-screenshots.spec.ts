@@ -10,6 +10,7 @@ import { expect, type Page, test } from '@playwright/test';
 // with a running API and Auth emulator, and the Mapbox token in apps/mobile/.env.
 // It leaves an open request per run behind, so use a fresh database before the
 // tow-flow spec.
+import { clickSettled } from './clickSettled';
 import { stubMap } from './mapStub';
 import { useShotLocale } from './shotLocale';
 import { VIEWPORT } from './viewport';
@@ -124,7 +125,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await shot('6b-fare-small-phone');
       await page.setViewportSize(VIEWPORT);
 
-      await button(page, /^Send request/).click();
+      await clickSettled(button(page, /^Send request/));
       await expect(page.getByText('Waiting for drivers…')).toBeVisible();
       // Back on the map home, where the open request is the card in the sheet.
       await page.goto(CUSTOMER_URL);

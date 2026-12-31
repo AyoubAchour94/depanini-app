@@ -14,6 +14,7 @@ import { expect, type Page, type Route, test, type WebSocketRoute } from '@playw
 // app's API URL (EXPO_PUBLIC_WEB_API_URL) as E2E_SHOTS_API_URL, default
 // http://localhost:3000. The map shows live tiles only when the app has a
 // Mapbox token; without one the map area is empty.
+import { clickSettled } from './clickSettled';
 import { stubMap } from './mapStub';
 import { useShotLocale } from './shotLocale';
 import { VIEWPORT } from './viewport';
@@ -319,7 +320,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await shot('1b-offers');
 
       // 2. Accept one: the live trip, stage by stage.
-      await button(page, 'Accept').nth(1).click();
+      await clickSettled(button(page, 'Accept').nth(1));
       await expect(shown(page, 'Your driver accepted')).toBeVisible();
       await settle(page);
       await shot('2-trip-accepted');
