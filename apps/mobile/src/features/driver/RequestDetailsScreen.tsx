@@ -114,7 +114,7 @@ export function RequestDetailsScreen({ id }: { id: string }) {
         sheet={{
           snapPoints: [firstSnap, 'full'],
           children: (
-            <View style={{ gap: theme.space[2] }}>
+            <View style={{ gap: theme.space[1] }}>
               <View style={styles.header}>
                 <View style={[styles.headerText, { minWidth: titleWord }]}>
                   <Text variant="heading">{title}</Text>
