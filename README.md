@@ -346,6 +346,10 @@ that has a password too, and deletes one where Apple isn't available (an account
 is asked to confirm a second time there). Both specs check that a
 refused account leaves no Firebase user behind.
 
+`e2e/web/sign-in-errors.spec.ts` presses "Sign in" twice with a wrong password on a small phone
+with large text, in every language, and checks that the error is brought into view both times. It
+needs only the customer web app and the Auth emulator.
+
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
 for each variant. `pnpm share both` provides that on the default ports
 (customer 8081, driver 8082); or start your own, with the web apps pointed at
