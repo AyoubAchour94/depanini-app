@@ -114,6 +114,15 @@ export async function reauthenticate(password: string): Promise<void> {
   );
 }
 
+/**
+ * Sets up the session that confirms with Google or Apple. Run it when the screen opens: on a phone
+ * and in Safari, Firebase first loads a hidden frame for it, and Safari may block a window that
+ * opens later than the click.
+ */
+export function prepareConfirmation(): void {
+  confirmationAuth();
+}
+
 /** {@link reauthenticate} by choosing their Google account again. */
 export function reauthenticateWithGoogle(): Promise<ProviderResult> {
   return popupResult(confirmWithPopup(googleProvider()));

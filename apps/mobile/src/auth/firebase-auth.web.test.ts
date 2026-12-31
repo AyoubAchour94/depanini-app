@@ -78,6 +78,21 @@ describe.each([
   });
 });
 
+it('prepares the session that confirms once, before the click', async () => {
+  await jest.isolateModulesAsync(async () => {
+    const fresh = jest.requireActual<typeof import('./firebase-auth.web')>('./firebase-auth.web');
+    const { initializeAuth, signInWithPopup } =
+      jest.requireMock<typeof firebaseAuth>('firebase/auth');
+    fresh.prepareConfirmation();
+    expect(initializeAuth).toHaveBeenCalledTimes(1);
+    expect(signInWithPopup).not.toHaveBeenCalled();
+
+    await fresh.reauthenticateWithGoogle();
+    expect(signInWithPopup).toHaveBeenCalledWith(mockConfirmationAuth, expect.anything());
+    expect(initializeAuth).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe.each([
   ['Google', reauthenticateWithGoogle],
   ['Apple', reauthenticateWithApple],
@@ -113,12 +128,13 @@ describe.each([
 
   it('removes a user that only this confirmation created', async () => {
     const failure = withCode('auth/network-request-failed');
-    for (const result of [Promise.resolve(), Promise.reject(failure)]) {
+    // Functions, so that a failing expectation leaves no rejected promise behind: that ends the suite.
+    for (const remove of [async () => {}, () => Promise.reject(failure)]) {
       jest.mocked(firebaseAuth.signInWithPopup).mockResolvedValueOnce(other);
       jest
         .mocked(firebaseAuth.getAdditionalUserInfo)
         .mockReturnValueOnce({ isNewUser: true, profile: null, providerId: null });
-      jest.mocked(firebaseAuth.deleteUser).mockReturnValueOnce(result);
+      jest.mocked(firebaseAuth.deleteUser).mockImplementationOnce(remove);
       await expect(confirm()).rejects.toMatchObject({ code: 'auth/user-mismatch' });
       expect(firebaseAuth.deleteUser).toHaveBeenLastCalledWith(other.user);
     }

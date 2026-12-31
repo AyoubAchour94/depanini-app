@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ApiError } from '@/api/client';
 import { apiErrorText } from '@/api/errorText';
@@ -10,6 +10,7 @@ import type { AppleConfirmation, Confirmation } from '@/auth/auth-user';
 import { authErrorCode, authErrorMessage, providerErrorMessage } from '@/auth/errors';
 import {
   deleteCurrentUser,
+  prepareConfirmation,
   reauthenticate,
   reauthenticateWithApple,
   reauthenticateWithGoogle,
@@ -20,6 +21,7 @@ import { AuthLayout } from '@/features/auth/AuthLayout';
 import { translate, useTranslation } from '@/i18n';
 import { reportError } from '@/observability/sentry';
 import { Button } from '@/ui/Button';
+import { confirmDestructive } from '@/ui/confirmDestructive';
 import { Text } from '@/ui/Text';
 import { TextField } from '@/ui/TextField';
 
@@ -38,7 +40,8 @@ class ConfirmationError extends Error {
  * Play). Asking for the password, Apple or Google first (`AuthUser.confirmWith`)
  * means Firebase will accept the user deletion that follows: it refuses one after an
  * old sign-in (`auth/requires-recent-login`), which would otherwise leave a sign-in
- * without an account. Nothing is deleted until every confirmation has succeeded. Once
+ * without an account. Nothing is deleted until every confirmation has succeeded. An account
+ * that has nothing to confirm with is asked a second time instead. Once
  * the Firebase user is gone, the auth listener reports a sign-out and the router
  * returns to sign-in.
  */
@@ -49,9 +52,14 @@ export function DeleteAccountScreen() {
   const user = auth.status === 'signed-in' ? auth.user : undefined;
   const confirmWith = user?.confirmWith ?? ['password'];
   const needsPassword = confirmWith.includes('password');
+  const needsProvider = confirmWith.some((confirmation) => confirmation !== 'password');
   const [password, setPassword] = useState('');
+  useEffect(() => {
+    if (needsProvider) prepareConfirmation();
+  }, [needsProvider]);
   const remove = useMutation({
     mutationFn: async () => {
+      if (confirmWith.length === 0 && !(await askAgain())) return 'cancelled';
       let appleCode: string | undefined;
       for (const confirmation of confirmWith) {
         const result = await confirm(confirmation, password);
@@ -121,6 +129,15 @@ export function DeleteAccountScreen() {
       {confirmWith.includes('google') ? <Text>{t('account:delete.confirmWithGoogle')}</Text> : null}
       {user?.appleAccessStays ? <Text>{t('account:delete.appleAccessStays')}</Text> : null}
     </AuthLayout>
+  );
+}
+
+function askAgain(): Promise<boolean> {
+  return confirmDestructive(
+    translate('account:delete.askAgainTitle'),
+    translate('account:delete.askAgainMessage'),
+    translate('account:delete.keep'),
+    translate('account:delete.confirm'),
   );
 }
 

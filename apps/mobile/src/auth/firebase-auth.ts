@@ -100,6 +100,9 @@ export async function reauthenticate(password: string): Promise<void> {
   );
 }
 
+/** Nothing to prepare on a phone: Google and Apple have their own sheets. Web opens a window. */
+export function prepareConfirmation(): void {}
+
 /** {@link reauthenticate} by choosing their Google account again. */
 export async function reauthenticateWithGoogle(): Promise<ProviderResult> {
   const user = currentUserOrThrow();
