@@ -1,0 +1,43 @@
+{
+  "checked": "2026-12-31",
+  "sources": [
+    "https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/",
+    "https://support.google.com/googleplay/android-developer/answer/9866151"
+  ],
+  "maxBytes": 8388608,
+  "locales": ["fr", "ar"],
+  "devices": [
+    {
+      "id": "iphone-large",
+      "store": "apple",
+      "label": "iPhone with Dynamic Island, large",
+      "width": 1320,
+      "height": 2868,
+      "scale": 3
+    },
+    {
+      "id": "iphone-medium",
+      "store": "apple",
+      "label": "iPhone with Dynamic Island, medium (required)",
+      "width": 1206,
+      "height": 2622,
+      "scale": 3
+    },
+    {
+      "id": "android-phone",
+      "store": "play",
+      "label": "Android phone, 9:16",
+      "width": 1242,
+      "height": 2208,
+      "scale": 3
+    }
+  ],
+  "screens": {
+    "user": ["01-pickup", "02-fare", "03-offers", "04-tracking", "05-rating", "06-receipt"],
+    "driver": ["01-nearby", "02-offer", "03-job", "04-earnings"]
+  },
+  "stores": {
+    "apple": { "minCount": 1, "maxCount": 10 },
+    "play": { "minCount": 2, "maxCount": 8, "minSide": 320, "maxSide": 3840, "maxRatio": 2.3 }
+  }
+}
