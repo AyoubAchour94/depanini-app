@@ -38,6 +38,7 @@ export function SignUpScreen() {
         </>
       }
       error={submit.error ? authErrorMessage(submit.error) : undefined}
+      attempt={submit.submittedAt}
       typingError={mismatch ? t('auth:passwordMismatch') : undefined}
     >
       <TextField
