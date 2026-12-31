@@ -189,12 +189,12 @@ for (const scheme of ['light', 'dark'] as const) {
       // Approved, read fresh so the "approved" notice does not show.
       state.verification = 'approved';
       await page.reload();
-      await expect(page.getByText("You're offline")).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByText("You're offline").visible()).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(2500);
       await shot('2-home-offline');
 
       await page.getByRole('switch').click();
-      await expect(page.getByText('3 requests nearby')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText('3 requests nearby').visible()).toBeVisible({ timeout: 30_000 });
       await page.waitForTimeout(3000);
       await shot('3-home-online');
 

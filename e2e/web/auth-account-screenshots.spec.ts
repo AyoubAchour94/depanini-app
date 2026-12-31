@@ -337,7 +337,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await button(page, 'Finish').click();
 
       // Finishing the profile of an unapproved driver lands on the documents.
-      await expect(page.getByText("Driver's licence")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText("Driver's licence").visible()).toBeVisible({ timeout: 30_000 });
       await shot('06-documents-start');
       await page.goBack();
       await button(page, 'Account').click();
