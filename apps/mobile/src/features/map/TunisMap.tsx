@@ -1,6 +1,6 @@
 import { TUNIS_CENTER } from '@depanini/shared';
 import Mapbox, { Camera, MapView, MarkerView } from '@rnmapbox/maps';
-import { useContext, useEffect, useRef, type ComponentRef } from 'react';
+import { useContext, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -9,13 +9,8 @@ import { useTheme } from '@/theme/theme';
 
 import { mapStyleUrl } from './map-style';
 import { markerColors } from './marker-colors';
-import {
-  FIT_MAX_ZOOM,
-  fitPadding,
-  markerIdsKey,
-  ORNAMENT_TOP,
-  type TunisMapProps,
-} from './map-props';
+import { CLOSEST_SPAN, FIT_MAX_ZOOM, ORNAMENT_TOP, type TunisMapProps } from './map-props';
+import { useMarkerFit } from './useMarkerFit';
 
 const DEFAULT_ZOOM = 14;
 
@@ -39,79 +34,95 @@ export function TunisMap({
   // Idempotent; must run before the native MapView mounts.
   void Mapbox.setAccessToken(accessToken);
 
-  // Fit only when ids are added or removed; read the coordinates through a ref.
-  const latestMarkers = useRef(markers);
-  useEffect(() => {
-    latestMarkers.current = markers;
+  const [mapHeight, setMapHeight] = useState<number>();
+  const onUserMove = useMarkerFit({
+    markers,
+    enabled: fitToMarkers,
+    insetBottom: fitInsetBottom,
+    mapHeight,
+    ornamentTop,
+    fit: (_points, { west, south, east, north }, padding) => {
+      const [top, right, bottom, left] =
+        typeof padding === 'number'
+          ? [padding, padding, padding, padding]
+          : [padding.top, padding.right, padding.bottom, padding.left];
+      // One marker, or several on the same spot: a box that small would zoom to the rooftops.
+      if (Math.max(east - west, north - south) < CLOSEST_SPAN) {
+        camera.current?.setCamera({
+          centerCoordinate: [(west + east) / 2, (south + north) / 2],
+          zoomLevel: FIT_MAX_ZOOM,
+          padding: {
+            paddingTop: top,
+            paddingRight: right,
+            paddingBottom: bottom,
+            paddingLeft: left,
+          },
+          animationDuration: 0,
+        });
+        return;
+      }
+      camera.current?.fitBounds(
+        [east, north],
+        [west, south],
+        typeof padding === 'number' ? padding : [top, right, bottom, left],
+        0,
+      );
+    },
   });
-  const idsKey = markerIdsKey(markers);
-  useEffect(() => {
-    const points = latestMarkers.current ?? [];
-    if (!fitToMarkers || points.length === 0) return;
-    const lngs = points.map((m) => m.coordinate.longitude);
-    const lats = points.map((m) => m.coordinate.latitude);
-    if (points.length === 1) {
-      camera.current?.setCamera({
-        centerCoordinate: [lngs[0]!, lats[0]!],
-        zoomLevel: FIT_MAX_ZOOM,
-        animationDuration: 0,
-      });
-      return;
-    }
-    const padding = fitPadding(fitInsetBottom);
-    camera.current?.fitBounds(
-      [Math.max(...lngs), Math.max(...lats)],
-      [Math.min(...lngs), Math.min(...lats)],
-      typeof padding === 'number'
-        ? padding
-        : [padding.top, padding.right, padding.bottom, padding.left],
-      0,
-    );
-  }, [idsKey, fitToMarkers, fitInsetBottom]);
 
   return (
-    <MapView
+    // The wrapper reports the map's height: `MapView` keeps its own layout events.
+    <View
+      testID="map-frame"
       style={StyleSheet.absoluteFill}
-      styleURL={mapStyleUrl(theme.scheme)}
-      // The sheet covers the bottom of the map, so the ornaments move to the top.
-      logoPosition={{ top: ornamentTop, right: 8 }}
-      attributionPosition={{ top: ornamentTop, right: 104 }}
-      onMapIdle={(state) => {
-        // Mapbox reports [longitude, latitude].
-        const [longitude, latitude] = state.properties.center;
-        if (longitude !== undefined && latitude !== undefined) {
-          onCenterChange?.({ latitude, longitude });
-        }
-      }}
+      onLayout={(e) => setMapHeight(e.nativeEvent.layout.height)}
     >
-      <Camera
-        ref={camera}
-        centerCoordinate={[center.longitude, center.latitude]}
-        zoomLevel={DEFAULT_ZOOM}
-        animationMode="none"
-      />
-      {(markers ?? []).map(({ id, kind, coordinate }) => {
-        const colors = markerColors(kind, theme);
-        return (
-          <MarkerView key={id} coordinate={[coordinate.longitude, coordinate.latitude]}>
-            <View
-              testID={`marker-${id}`}
-              style={[
-                styles.marker,
-                kind === 'truck' && styles.truck,
-                {
-                  backgroundColor: colors.fill,
-                  borderColor: colors.ring,
-                  boxShadow: theme.shadow.float,
-                },
-              ]}
-            >
-              {kind === 'truck' ? <Text style={{ color: colors.glyph }}>🚚</Text> : null}
-            </View>
-          </MarkerView>
-        );
-      })}
-    </MapView>
+      <MapView
+        style={StyleSheet.absoluteFill}
+        styleURL={mapStyleUrl(theme.scheme)}
+        // The sheet covers the bottom of the map, so the ornaments move to the top.
+        logoPosition={{ top: ornamentTop, right: 8 }}
+        attributionPosition={{ top: ornamentTop, right: 104 }}
+        onCameraChanged={(state) => {
+          if (state.gestures.isGestureActive) onUserMove();
+        }}
+        onMapIdle={(state) => {
+          // Mapbox reports [longitude, latitude].
+          const [longitude, latitude] = state.properties.center;
+          if (longitude !== undefined && latitude !== undefined) {
+            onCenterChange?.({ latitude, longitude });
+          }
+        }}
+      >
+        <Camera
+          ref={camera}
+          centerCoordinate={[center.longitude, center.latitude]}
+          zoomLevel={DEFAULT_ZOOM}
+          animationMode="none"
+        />
+        {(markers ?? []).map(({ id, kind, coordinate }) => {
+          const colors = markerColors(kind, theme);
+          return (
+            <MarkerView key={id} coordinate={[coordinate.longitude, coordinate.latitude]}>
+              <View
+                testID={`marker-${id}`}
+                style={[
+                  styles.marker,
+                  kind === 'truck' && styles.truck,
+                  {
+                    backgroundColor: colors.fill,
+                    borderColor: colors.ring,
+                    boxShadow: theme.shadow.float,
+                  },
+                ]}
+              >
+                {kind === 'truck' ? <Text style={{ color: colors.glyph }}>🚚</Text> : null}
+              </View>
+            </MarkerView>
+          );
+        })}
+      </MapView>
+    </View>
   );
 }
 

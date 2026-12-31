@@ -28,8 +28,9 @@ interface MockMap {
   setStyle: jest.Mock;
   jumpTo: jest.Mock;
   fitBounds: jest.Mock;
+  resize: jest.Mock;
   remove: jest.Mock;
-  handlers: Record<string, () => void>;
+  handlers: Record<string, (event?: object) => void>;
 }
 interface MockMarker {
   setLngLat: jest.Mock;
@@ -41,7 +42,7 @@ interface MockMarker {
 
 jest.mock('mapbox-gl', () => {
   class Map {
-    handlers: Record<string, () => void> = {};
+    handlers: Record<string, (event?: object) => void> = {};
     options: { style: string };
     styleLoaded = true;
     isStyleLoaded = () => this.styleLoaded;
@@ -52,10 +53,14 @@ jest.mock('mapbox-gl', () => {
     setStyle = jest.fn();
     jumpTo = jest.fn();
     fitBounds = jest.fn();
+    resize = jest.fn();
     remove = jest.fn();
     getCenter = () => ({ lat: 36.8, lng: 10.18 });
-    on = (event: string, handler: () => void) => {
+    on = (event: string, handler: (event?: object) => void) => {
       this.handlers[event] = handler;
+    };
+    off = (event: string) => {
+      delete this.handlers[event];
     };
     constructor(options: { style: string }) {
       this.options = options;
@@ -81,11 +86,27 @@ jest.mock('mapbox-gl', () => {
 });
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>');
+
+// jsdom lays nothing out: the map's size, and what reports a change of it, are given here.
+let mockSize = { width: 0, height: 0 };
+let mockResized: () => void = () => {};
+Object.defineProperties(dom.window.HTMLElement.prototype, {
+  clientWidth: { get: () => mockSize.width },
+  clientHeight: { get: () => mockSize.height },
+});
+class MockResizeObserver {
+  constructor(callback: () => void) {
+    mockResized = callback;
+  }
+  observe = () => {};
+  disconnect = () => {};
+}
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
   HTMLElement: dom.window.HTMLElement,
   IS_REACT_ACT_ENVIRONMENT: true,
+  ResizeObserver: MockResizeObserver,
 });
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- must load after the DOM globals exist
 const { createRoot } = require('react-dom/client') as {
@@ -112,7 +133,13 @@ describe('TunisMap (web)', () => {
     });
   }
 
+  function resize(height: number) {
+    mockSize = { width: 414, height };
+    act(() => mockResized());
+  }
+
   beforeEach(() => {
+    mockSize = { width: 0, height: 0 };
     mockScheme = 'light';
     mockMaps.length = 0;
     mockMarkers.length = 0;
@@ -214,7 +241,7 @@ describe('TunisMap (web)', () => {
     expect(fit).toHaveBeenCalledTimes(1);
 
     render({
-      markers: [{ ...pickup, coordinate: { latitude: 36.81, longitude: 10.19 } }],
+      markers: [{ ...pickup, coordinate: { latitude: 36.8002, longitude: 10.1802 } }],
       fitToMarkers: true,
     });
     expect(fit).toHaveBeenCalledTimes(1);
@@ -234,8 +261,76 @@ describe('TunisMap (web)', () => {
     render({ markers: [pickup, truck], fitToMarkers: true, fitInsetBottom: 400 });
 
     expect(mockMaps[0]!.fitBounds).toHaveBeenLastCalledWith(expect.anything(), {
-      padding: { top: 120, right: 60, bottom: 460, left: 60 },
+      padding: { top: 124, right: 60, bottom: 460, left: 60 },
       maxZoom: 15,
     });
+  });
+
+  const route = { markers: [pickup, truck], fitToMarkers: true, fitInsetBottom: 515 };
+  const moved = (latitude: number, longitude: number) => ({
+    ...route,
+    markers: [pickup, { ...truck, coordinate: { latitude, longitude } }],
+  });
+
+  it('resizes the map and fits again when its container changes height, as when a header hides', () => {
+    mockSize = { width: 414, height: 672 };
+    render(route);
+    const map = mockMaps[0]!;
+    map.resize.mockClear();
+    map.fitBounds.mockClear();
+
+    resize(736);
+
+    expect(map.resize).toHaveBeenCalled();
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    expect(map.fitBounds).toHaveBeenLastCalledWith(expect.anything(), {
+      padding: { top: 124, right: 60, bottom: 539, left: 60 },
+      maxZoom: 15,
+    });
+
+    // The same size again (a screen coming back into view) moves nothing.
+    resize(0);
+    resize(736);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it('fits again when a marker drives out of view or the sheet changes height', () => {
+    render(route);
+    const fit = mockMaps[0]!.fitBounds;
+
+    render(moved(36.819, 10.199));
+    expect(fit).toHaveBeenCalledTimes(1);
+
+    render(moved(36.9, 10.2));
+    expect(fit).toHaveBeenCalledTimes(2);
+
+    render({ ...moved(36.9, 10.2), fitInsetBottom: 300 });
+    expect(fit).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(['dragstart', 'zoomstart'])(
+    'leaves the map alone after the user moved it (%s), until the route changes',
+    (event) => {
+      render(route);
+      const map = mockMaps[0]!;
+
+      act(() => map.handlers[event]!({ originalEvent: {} }));
+      render(moved(36.9, 10.2));
+      resize(736);
+      expect(map.fitBounds).toHaveBeenCalledTimes(1);
+
+      render({ ...route, markers: [pickup] });
+      expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('does not take its own camera moves for the user’s', () => {
+    render(route);
+    const map = mockMaps[0]!;
+
+    act(() => map.handlers['zoomstart']!({}));
+    render(moved(36.9, 10.2));
+
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
   });
 });

@@ -2,19 +2,14 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 
 import { TUNIS_CENTER } from '@depanini/shared';
 import mapboxgl from 'mapbox-gl';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useTheme } from '@/theme/theme';
 
 import { mapStyleUrl } from './map-style';
 import { markerColors } from './marker-colors';
-import {
-  FIT_MAX_ZOOM,
-  fitPadding,
-  markerIdsKey,
-  ORNAMENT_TOP,
-  type TunisMapProps,
-} from './map-props';
+import { FIT_MAX_ZOOM, ORNAMENT_TOP, type TunisMapProps } from './map-props';
+import { useMarkerFit } from './useMarkerFit';
 
 const DEFAULT_ZOOM = 14;
 
@@ -137,25 +132,54 @@ export function TunisMap({
     }
   }, [markers, accessToken, theme]);
 
-  // Fit only when ids are added or removed; read the coordinates through a ref.
-  const latestMarkers = useRef(markers);
+  // Mapbox GL only follows the window's size, not its container's (a header that hides
+  // after the map is created, say): tell it, or it draws and fits for the old one.
+  const [mapHeight, setMapHeight] = useState<number>();
   useEffect(() => {
-    latestMarkers.current = markers;
+    const element = container.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      // A screen out of view has no size: keep the last one.
+      if (!element.clientWidth || !element.clientHeight) return;
+      map.current?.resize();
+      setMapHeight(element.clientHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [accessToken]);
+
+  const onUserMove = useMarkerFit({
+    markers,
+    enabled: fitToMarkers,
+    insetBottom: fitInsetBottom,
+    mapHeight,
+    ornamentTop: ORNAMENT_TOP + ornamentOffset,
+    fit: (_points, { west, south, east, north }, padding) => {
+      map.current?.fitBounds(
+        [
+          [west, south],
+          [east, north],
+        ],
+        { padding, maxZoom: FIT_MAX_ZOOM },
+      );
+    },
   });
-  const idsKey = markerIdsKey(markers);
   useEffect(() => {
-    const points = latestMarkers.current ?? [];
-    if (!fitToMarkers || points.length === 0) return;
-    const lngs = points.map((m) => m.coordinate.longitude);
-    const lats = points.map((m) => m.coordinate.latitude);
-    map.current?.fitBounds(
-      [
-        [Math.min(...lngs), Math.min(...lats)],
-        [Math.max(...lngs), Math.max(...lats)],
-      ],
-      { padding: fitPadding(fitInsetBottom), maxZoom: FIT_MAX_ZOOM },
-    );
-  }, [idsKey, fitToMarkers, fitInsetBottom, accessToken]);
+    const instance = map.current;
+    if (!instance) return;
+    // Only gestures carry an original event; the camera moves made here don't.
+    const onGesture = (e: object) => {
+      if ('originalEvent' in e && e.originalEvent) onUserMove();
+    };
+    instance.on('dragstart', onGesture);
+    instance.on('zoomstart', onGesture);
+    return () => {
+      instance.off('dragstart', onGesture);
+      instance.off('zoomstart', onGesture);
+    };
+  }, [accessToken, onUserMove]);
 
   return (
     <>
