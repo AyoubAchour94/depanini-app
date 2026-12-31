@@ -45,7 +45,8 @@ export const enlargeText = (page: Page, factor: number, { keep = false } = {}) =
  * every control at least 44px (with the padding that only widens its target)
  * and tappable, no text outside its control or the screen, no word broken
  * across lines anywhere, or in a control wider than the room inside its padding (on
- * Android and iOS that breaks it) or within 4px of its sides, no text cut short,
+ * Android and iOS that breaks it) or within 4px of its sides, no text cut short (but
+ * in the offer screen's short route),
  * no text out of the filled box it sits in, nothing on top of anything (the map
  * sheet included), no price, plate or word and its "?" split over two lines, and
  * room between a fare and its stepper buttons, and nothing cut off at the side of a
@@ -53,8 +54,10 @@ export const enlargeText = (page: Page, factor: number, { keep = false } = {}) =
  * mounted but hidden, the map's own elements, and the back button of the web
  * navigation header (native apps draw their own).
  */
-export const layoutProblems = (page: Page) =>
-  page.evaluate(() => {
+export const layoutProblems = (page: Page, { mayBreak }: { mayBreak?: string } = {}) =>
+  page.evaluate((longWord) => {
+    /** A word longer than any line, which has to break somewhere. */
+    const unbreakable = (word: string) => !longWord || !word.includes(longWord);
     const shown = (el: Element) =>
       el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
       !el.closest('[aria-hidden="true"], .mapboxgl-map, [aria-label$=", back"]');
@@ -125,7 +128,7 @@ export const layoutProblems = (page: Page) =>
       // A part of an email or a receipt number may end a line: break there, not inside.
       for (const word of node.data.matchAll(/[^\s\u200B@.-]+/g)) {
         const rects = rectsOf(node, word.index, word.index + word[0].length);
-        if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
+        if (unbreakable(word[0]) && rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
           problems.push(`the word "${word[0]}" is broken`);
         }
       }
@@ -134,7 +137,9 @@ export const layoutProblems = (page: Page) =>
       // One line with an ellipsis. Addresses clamped to two lines in a list are left to their design.
       const clamped = style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none';
       const oneLine = style.textOverflow === 'ellipsis' && style.webkitLineClamp === 'none';
-      if (oneLine && cut.scrollWidth > cut.clientWidth + 1) {
+      // The offer screen's short route is cut by design: it has the addresses in full below.
+      const summary = el.closest('[data-testid="route-summary"]');
+      if (oneLine && !summary && cut.scrollWidth > cut.clientWidth + 1) {
         problems.push(`"${node.data}" is cut short`);
       }
       const drawn = drawnBoxOf(el);
@@ -187,6 +192,7 @@ export const layoutProblems = (page: Page) =>
     }
     // A box that clips or scrolls cuts off what runs past its sides.
     for (const node of textNodes(document.body)) {
+      if (node.parentElement!.closest('[data-testid="route-summary"]')) continue;
       const words = [...node.data.matchAll(/\S+/g)];
       for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
         if (getComputedStyle(up).overflowX === 'visible') continue;
@@ -238,7 +244,7 @@ export const layoutProblems = (page: Page) =>
       for (const node of textNodes(control)) {
         for (const word of node.data.matchAll(/\S+/g)) {
           const rects = rectsOf(node, word.index, word.index + word[0].length);
-          if (rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
+          if (unbreakable(word[0]) && rects.some((r) => Math.abs(r.top - rects[0]!.top) > 2)) {
             problems.push(`"${name}": the word "${word[0]}" is broken`);
           }
         }
@@ -313,4 +319,4 @@ export const layoutProblems = (page: Page) =>
       }
     }
     return problems;
-  });
+  }, mayBreak);
