@@ -5,6 +5,9 @@ import type { ProviderName } from './auth-user';
 /** Firebase error code to the key (under `auth:errors`) of its message. */
 const messageKeys: Record<string, string> = {
   'auth/invalid-email': 'invalidEmail',
+  // Ours (requireFilled), before Firebase is asked: phones and web don't answer an empty field alike.
+  'auth/missing-email': 'invalidEmail',
+  'auth/missing-password': 'passwordRequired',
   // Firebase reports a wrong password and an unknown email the same way
   // (email enumeration protection), so the message covers both.
   'auth/invalid-credential': 'invalidCredential',
@@ -36,6 +39,12 @@ const appleMessageKeys: Record<string, string> = {
 /** The Firebase Auth error code (`auth/...`) of a thrown error, if it has one. */
 export function authErrorCode(error: unknown): string {
   return typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+}
+
+/** Throws, with a code {@link authErrorMessage} knows, for the first of the fields left empty. */
+export function requireFilled({ email, password }: { email: string; password?: string }) {
+  const missing = !email.trim() ? 'email' : password === '' ? 'password' : undefined;
+  if (missing) throw Object.assign(new Error(), { code: `auth/missing-${missing}` });
 }
 
 /** A message to show the user for an error thrown by Firebase Auth. */
