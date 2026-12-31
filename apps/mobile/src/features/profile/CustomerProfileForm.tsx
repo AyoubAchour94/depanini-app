@@ -20,7 +20,7 @@ interface CustomerProfileFormProps {
   submitTitle: string;
   onSaved?: () => void;
   /** The screen frame: title, subtitle and so on. */
-  layout: Omit<AuthLayoutProps, 'children' | 'action' | 'error'>;
+  layout: Omit<AuthLayoutProps, 'children' | 'action' | 'error' | 'typingError'>;
   /** Shown under the pinned action (a sign-out link in onboarding). */
   footer?: ReactNode;
 }
