@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { isAppleSignInAvailable } from '@/auth/apple';
-import { passwordSignInErrorMessage } from '@/auth/errors';
+import { passwordSignInErrorMessage, requireFilled } from '@/auth/errors';
 import { signIn } from '@/auth/firebase-auth';
 import { isGoogleSignInAvailable } from '@/auth/google';
 import { useSignIn } from '@/auth/useSignIn';
@@ -18,7 +18,10 @@ export function SignInScreen() {
   const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const submit = useSignIn(() => signIn(email.trim(), password));
+  const submit = useSignIn(async () => {
+    requireFilled({ email, password }); // Enter gets past the disabled button.
+    await signIn(email.trim(), password);
+  });
 
   return (
     <AuthLayout
@@ -33,6 +36,7 @@ export function SignInScreen() {
             })
           : undefined
       }
+      attempt={submit.submittedAt}
       action={
         <>
           <Button
