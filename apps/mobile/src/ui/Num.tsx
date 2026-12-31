@@ -1,4 +1,4 @@
-import { Text as RNText } from 'react-native';
+import { Platform, Text as RNText, StyleSheet, type TextStyle } from 'react-native';
 
 import { useDirection } from '@/i18n/direction';
 import { useTheme } from '@/theme/theme';
@@ -24,14 +24,17 @@ const variantFor = { display: 'display', figure: 'figure', small: 'figureSmall' 
  * In a right-to-left language it reads in that order too: the figure on the
  * right, the unit to its left.
  */
-export function Num({ value, unit, size = 'figure', ...props }: NumProps) {
+export function Num({ value, unit, size = 'figure', style, ...props }: NumProps) {
   const t = useTheme();
   const direction = useDirection();
   const variant = variantFor[size];
   // The right-to-left mark sets the paragraph's direction, which "85 TND" alone would leave left to right.
   const mark = unit && direction === 'rtl' ? RLM : '';
+  // A figure stays on the line of its unit: web copies a non-breaking space, so it gets a style.
+  const web = Platform.OS === 'web';
+  const space = web ? ' ' : '\u00a0';
   return (
-    <Text variant={variant} {...props}>
+    <Text variant={variant} {...props} style={[web && styles.oneLine, style]}>
       {mark}
       {value}
       {unit ? (
@@ -42,9 +45,11 @@ export function Num({ value, unit, size = 'figure', ...props }: NumProps) {
             letterSpacing: 0,
           }}
         >
-          {` ${unit}`}
+          {`${space}${unit}`}
         </RNText>
       ) : null}
     </Text>
   );
 }
+
+const styles = StyleSheet.create({ oneLine: { whiteSpace: 'nowrap' } as object as TextStyle });

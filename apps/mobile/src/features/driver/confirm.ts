@@ -1,5 +1,7 @@
 import { Alert, Platform } from 'react-native';
 
+import { keepTogether } from '@/ui/lineBreaks';
+
 import { driverStrings as t } from './strings';
 
 /** Asks whether to cancel the job the driver has taken. Resolves true to cancel it. */
@@ -34,7 +36,7 @@ ${t.confirmDropoffMessage(fare)}`),
   return new Promise((resolve) => {
     Alert.alert(
       t.confirmDropoffTitle,
-      t.confirmDropoffMessage(fare),
+      keepTogether(t.confirmDropoffMessage(fare)),
       [
         { text: t.notYet, style: 'cancel', onPress: () => resolve(false) },
         { text: t.confirmDropoff, onPress: () => resolve(true) },

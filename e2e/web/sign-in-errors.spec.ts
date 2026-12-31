@@ -10,8 +10,8 @@ import { enlargeText, layoutProblems, scrollTo } from './layout';
 const CUSTOMER_URL = (process.env.E2E_CUSTOMER_URL ?? 'http://localhost:8081').replace(/\/$/, '');
 const SHOTS_DIR = process.env.E2E_SHOTS_DIR;
 
-// The terms links under the provider buttons don't fit at this size, and aren't translated on
-// this screen (#225): their problems are left out, in whichever language they are.
+// The two terms links in the line under the provider buttons don't fit at this size; that is not
+// what this checks, so their problems are left out.
 const LEGAL_LINKS = ['en', 'fr', 'ar'].flatMap((code) =>
   [
     ...readFileSync(`apps/mobile/src/i18n/locales/${code}/legal.json`, 'utf8').matchAll(

@@ -20,6 +20,7 @@ import { Button } from '@/ui/Button';
 import { Pill } from '@/ui/Pill';
 import { Text } from '@/ui/Text';
 import { WidestWord } from '@/ui/WidestWord';
+import { wordsOf } from '@/ui/lineBreaks';
 
 import { type PickResult, pickPdf, pickPhoto } from './pickers';
 import { type createVerificationStrings, useVerificationStrings } from './strings';
@@ -102,7 +103,7 @@ export function VerificationScreen() {
           </View>
         ) : null}
         <WidestWord
-          words={DOCUMENT_KINDS.flatMap((kind) => t.kindLabels[kind].split(/\s+/))}
+          words={DOCUMENT_KINDS.flatMap((kind) => wordsOf(t.kindLabels[kind]))}
           variant="heading"
           onWidth={setNameWord}
         />

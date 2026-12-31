@@ -22,6 +22,7 @@ import { Num } from '@/ui/Num';
 import { Pill } from '@/ui/Pill';
 import { Text } from '@/ui/Text';
 import { WidestWord } from '@/ui/WidestWord';
+import { wordsOf } from '@/ui/lineBreaks';
 
 import { useDriverStrings } from './strings';
 import { isTestLocationEnabled, setTestLocation, useTestLocation } from './testLocation';
@@ -131,7 +132,7 @@ export function DriverHome() {
                 <Button title={t.myJobs} kind="link" onPress={() => router.push('/jobs')} />
               </View>
             </View>
-            <WidestWord words={title.split(/\s+/)} variant="title" onWidth={setTitleWord} />
+            <WidestWord words={wordsOf(title)} variant="title" onWidth={setTitleWord} />
             {gated ? (
               <View style={[styles.card, { backgroundColor: theme.color.surface2 }]}>
                 <Text variant="heading">{v.homeCardTitle}</Text>
@@ -278,7 +279,7 @@ function RequestRow({ request, first }: { request: NearbyRequest; first: boolean
       ]}
     >
       <View style={styles.rowBody}>
-        <Text variant="bodyStrong" numberOfLines={2}>
+        <Text variant="bodyStrong">
           {t.route(shortAddress(request.pickup.address), shortAddress(request.dropoff.address))}
         </Text>
         <Text variant="caption" tone="muted">

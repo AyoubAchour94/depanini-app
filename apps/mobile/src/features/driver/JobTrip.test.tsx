@@ -5,6 +5,8 @@ import { Alert } from 'react-native';
 
 import { createTestQueryClient } from '@/test/queryClient';
 
+import { keepTogether } from '@/ui/lineBreaks';
+
 import { DriverHome } from './DriverHome';
 import { driverStrings as t } from './strings';
 import { JobScreen } from './JobScreen';
@@ -240,7 +242,7 @@ describe('dropping off', () => {
     await press('Dropped off · cash 65 TND');
     expect(alert).toHaveBeenCalledWith(
       t.confirmDropoffTitle,
-      t.confirmDropoffMessage(65),
+      keepTogether(t.confirmDropoffMessage(65)),
       expect.any(Array),
       expect.anything(),
     );

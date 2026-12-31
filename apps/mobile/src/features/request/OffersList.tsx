@@ -15,6 +15,7 @@ import { Num } from '@/ui/Num';
 import { Pill } from '@/ui/Pill';
 import { Text } from '@/ui/Text';
 import { WidestWord } from '@/ui/WidestWord';
+import { wordsOf } from '@/ui/lineBreaks';
 
 import { confirmAccept } from './confirm';
 import { useRequestStrings } from './strings';
@@ -54,8 +55,8 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
         </Text>
       </View>
       <Text tone="muted">{list.length > 0 ? t.offersHint : t.waitingHint}</Text>
-      <WidestWord words={t.decline.split(/\s+/)} variant="button" onWidth={setDeclineWord} />
-      <WidestWord words={t.accept.split(/\s+/)} variant="button" onWidth={setAcceptWord} />
+      <WidestWord words={wordsOf(t.decline)} variant="button" onWidth={setDeclineWord} />
+      <WidestWord words={wordsOf(t.accept)} variant="button" onWidth={setAcceptWord} />
       {offers.isError && !offers.data ? <Text tone="danger">{t.offersFailed}</Text> : null}
       {accept.isError ? (
         <Text tone="danger">
@@ -145,7 +146,7 @@ function OfferSummary({
         </View>
       </View>
       <WidestWord
-        words={`${offer.driver.fullName} ${truck}`.split(/\s+/)}
+        words={wordsOf(`${offer.driver.fullName} ${truck}`)}
         variant="bodyStrong"
         onWidth={setWord}
       />

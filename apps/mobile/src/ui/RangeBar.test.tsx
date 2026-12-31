@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { RangeBar, rangeFraction } from './RangeBar';
 
@@ -25,6 +25,18 @@ describe('rangeFraction', () => {
 });
 
 describe('RangeBar', () => {
+  it('gives the hint room for its longest word, so an amount moves down, not off screen', async () => {
+    await render(
+      <RangeBar value={65} min={52} max={195} format={format} hint="Accept or counter" />,
+    );
+    const copy = screen.getByText(/^Accept\nor\ncounter$/, {
+      includeHiddenElements: true,
+      normalizer: (text) => text,
+    });
+    await fireEvent(copy, 'layout', { nativeEvent: { layout: { width: 90 } } });
+    expect(flat(screen.getByText('Accept or counter').props.style).minWidth).toBe(90);
+  });
+
   it('labels both ends and reads the value and the range aloud', async () => {
     await render(
       <RangeBar value={65} min={52} max={195} format={format} hint="Accept or counter" />,

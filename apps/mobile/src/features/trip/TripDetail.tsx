@@ -14,6 +14,7 @@ import { Divider } from '@/ui/Divider';
 import { Num } from '@/ui/Num';
 import { Text } from '@/ui/Text';
 import { WidestWord } from '@/ui/WidestWord';
+import { wordsOf } from '@/ui/lineBreaks';
 
 import { formatTnd } from './money';
 import { RateTripCard, type RatingSide } from './RateTripCard';
@@ -165,7 +166,7 @@ function Field({ label, value, strong }: { label: string; value: string; strong?
           <Text variant={variant}>{value}</Text>
         </View>
       </View>
-      <WidestWord words={value.split(/\s+/)} variant={variant} onWidth={setWord} />
+      <WidestWord words={wordsOf(value)} variant={variant} onWidth={setWord} />
     </View>
   );
 }
