@@ -7,7 +7,9 @@ import { RequestFlowProvider } from './RequestFlowContext';
 import { createTestQueryClient } from '@/test/queryClient';
 
 // What the screen asks of the map: the map itself is tested in `features/map`.
-const mockMapScreen = jest.fn<null, [{ fitInsetBottom?: number }]>(() => null);
+const mockMapScreen = jest.fn<null, [{ fitInsetBottom?: number; recenterButton?: boolean }]>(
+  () => null,
+);
 jest.mock('@/features/map/MapScreen', () => ({
   MapScreen: (props: { fitInsetBottom?: number }) => mockMapScreen(props),
 }));
@@ -63,5 +65,8 @@ it.each([
   );
 
   await waitFor(() => expect(mockMapScreen).toHaveBeenCalled());
-  expect(mockMapScreen.mock.lastCall![0].fitInsetBottom).toBe(sheet);
+  expect(mockMapScreen.mock.lastCall![0]).toMatchObject({
+    fitInsetBottom: sheet,
+    recenterButton: true,
+  });
 });

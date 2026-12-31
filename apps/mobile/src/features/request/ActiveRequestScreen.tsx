@@ -136,6 +136,7 @@ export function ActiveRequestScreen() {
         }
         fitToMarkers
         fitInsetBottom={sheetHeight}
+        recenterButton
         topStart={<BackButton onPress={goHome} />}
         pill={
           <View accessibilityLiveRegion="polite">

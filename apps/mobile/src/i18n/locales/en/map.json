@@ -1,4 +1,5 @@
 {
   "tokenMissingTitle": "Mapbox token missing",
-  "tokenMissingBody": "Set EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN in apps/mobile/.env"
+  "tokenMissingBody": "Set EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN in apps/mobile/.env",
+  "recenter": "Recenter the map"
 }

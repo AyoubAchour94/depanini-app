@@ -94,6 +94,7 @@ export function DriverHome() {
       markers={markers}
       fitToMarkers
       fitInsetBottom={HOME_SNAPS[0]}
+      recenterButton
       topStart={<MenuButton onPress={() => router.push('/account')} />}
       pill={
         <View

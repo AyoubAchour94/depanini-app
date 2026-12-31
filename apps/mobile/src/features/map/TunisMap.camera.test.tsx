@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import type { MapMarker, MapMarkerKind } from './map-props';
@@ -36,7 +36,11 @@ jest.mock('@rnmapbox/maps', () => {
   return {
     __esModule: true,
     default: { setAccessToken: jest.fn(async () => null) },
-    MapView: ({ children }: { children: unknown }) => children,
+    MapView: ({ children, ...props }: { children: unknown }) => {
+      const { createElement } = jest.requireActual('react');
+      const { View } = jest.requireActual('react-native');
+      return createElement(View, { testID: 'mapbox-map', ...props }, children);
+    },
     MarkerView: () => null,
     Camera: forwardRef((_props: object, ref: unknown) => {
       useImperativeHandle(ref, () => ({
@@ -154,6 +158,56 @@ it.each([
     await rerender(map(markers));
     if (markers.length) expectInView(markers);
   }
+});
+
+it('keeps a truck on a sharp bend of an east-west route above the sheet', async () => {
+  const from = marker('truck', 36.836, 10.33);
+  const { rerender } = await render(map([pickup, from]));
+  await layOut();
+  expectInView([pickup, from]);
+  // South of the fitted box by less than a tenth of its width.
+  for (const latitude of [36.8, 36.797, 36.794]) {
+    const markers = [pickup, marker('truck', latitude, 10.3)];
+    await rerender(map(markers));
+    expectInView(markers);
+  }
+});
+
+it('shows the markers again, clear of the button, when it is tapped after a drag', async () => {
+  const button = () => screen.queryByRole('button', { name: 'Recenter the map' });
+  const drag = () =>
+    act(async () =>
+      screen.getByTestId('mapbox-map').props.onCameraChanged({
+        gestures: { isGestureActive: true },
+      }),
+    );
+  const withButton = (markers: MapMarker[]) => (
+    <TunisMap
+      accessToken="pk.test"
+      markers={markers}
+      fitToMarkers
+      fitInsetBottom={400}
+      recenterButton
+    />
+  );
+  const { rerender } = await render(withButton([pickup, truck]));
+  await layOut();
+  await drag();
+  mockCamera.center = mockWorld(0, 0);
+  const away = marker('truck', 36.83, 10.35);
+  await rerender(withButton([pickup, away]));
+
+  await fireEvent.press(button()!);
+
+  const scale = 512 * 2 ** mockCamera.zoom;
+  const [x] = mockAnchor(mockCamera.padding);
+  for (const { coordinate } of [pickup, away]) {
+    const [px] = mockWorld(coordinate.longitude, coordinate.latitude);
+    // The button takes the right 56px; the truck marker is 17px from its middle.
+    expect(x + (px - mockCamera.center[0]) * scale).toBeGreaterThanOrEqual(17);
+    expect(x + (px - mockCamera.center[0]) * scale).toBeLessThanOrEqual(WIDTH - 56 - 17);
+  }
+  expect(button()).toBeNull();
 });
 
 it('keeps the fit below the top inset of a notched phone', async () => {

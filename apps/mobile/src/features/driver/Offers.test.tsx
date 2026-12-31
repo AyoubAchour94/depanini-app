@@ -7,6 +7,7 @@ import { Alert, Linking } from 'react-native';
 import { DriverHome } from './DriverHome';
 import { JobScreen } from './JobScreen';
 import { RequestDetailsScreen } from './RequestDetailsScreen';
+import { moveMap } from '@/test/moveMap';
 import { pressSettled } from '@/test/pressSettled';
 import { createTestQueryClient } from '@/test/queryClient';
 import { SETTLE_MS } from '@/ui/useSettledPress';
@@ -147,6 +148,22 @@ describe('request details', () => {
     await flush();
 
     expect(await screen.findByText('★ 4.9 (40)')).toBeOnTheScreen();
+  });
+});
+
+describe('a moved map', () => {
+  it.each([
+    ['offer', '/job-offer/' + REQUEST_ID, null],
+    ['job', '/job', job],
+  ])('offers to re-center on the %s screen', async (_screen, url, current) => {
+    server.job = current;
+    mockApi();
+    await renderApp(url);
+    await flush();
+
+    await moveMap();
+
+    expect(screen.getByRole('button', { name: 'Recenter the map' })).toBeOnTheScreen();
   });
 });
 

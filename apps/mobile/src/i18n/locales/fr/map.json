@@ -1,4 +1,5 @@
 {
   "tokenMissingTitle": "Jeton Mapbox manquant",
-  "tokenMissingBody": "Renseignez EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN dans apps/mobile/.env"
+  "tokenMissingBody": "Renseignez EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN dans apps/mobile/.env",
+  "recenter": "Recentrer la carte"
 }

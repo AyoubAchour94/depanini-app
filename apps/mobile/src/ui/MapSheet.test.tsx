@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { Keyboard, ScrollView, Text, View, type KeyboardEvent } from 'react-native';
 
 import { MapSheet } from './MapSheet';
+
+type Measured = (x: number, y: number, width: number, height: number) => void;
 
 function layout(testID: string, height: number) {
   fireEvent(screen.getByTestId(testID), 'layout', {
@@ -90,5 +92,34 @@ describe('MapSheet', () => {
       min: 1,
       max: 3,
     });
+  });
+
+  it('reports the height it covers at its lowest snap, but not while the keyboard is up', async () => {
+    const listeners: Record<string, (event: KeyboardEvent) => void> = {};
+    const listen = jest.spyOn(Keyboard, 'addListener').mockImplementation((name, listener) => {
+      listeners[name] = listener as (event: KeyboardEvent) => void;
+      return { remove: () => {} } as ReturnType<typeof Keyboard.addListener>;
+    });
+    // The sheet's container ends at the bottom of an 844px window.
+    const measure = jest
+      .spyOn(
+        View.prototype as unknown as { measureInWindow: (done: Measured) => void },
+        'measureInWindow',
+      )
+      .mockImplementation((done) => done(0, 0, 390, 844));
+    const onRestHeight = jest.fn();
+    await renderSheet({ snapPoints: ['50%', 'full'], onRestHeight });
+    // 844 less the 68px of the top row, halved.
+    expect(onRestHeight.mock.calls).toEqual([[388]]);
+
+    await act(async () =>
+      listeners.keyboardDidShow!({ endCoordinates: { screenY: 544 } } as KeyboardEvent),
+    );
+    expect(onRestHeight).toHaveBeenCalledTimes(1);
+
+    await act(async () => listeners.keyboardDidHide!({} as KeyboardEvent));
+    expect(onRestHeight.mock.calls).toEqual([[388], [388]]);
+    listen.mockRestore();
+    measure.mockRestore();
   });
 });
