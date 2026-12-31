@@ -1,5 +1,4 @@
 import { confirmDestructive } from '@/ui/confirmDestructive';
-
 import { keepTogether } from '@/ui/lineBreaks';
 
 import { requestStrings as t } from './strings';
