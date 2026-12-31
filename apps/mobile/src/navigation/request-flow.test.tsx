@@ -10,6 +10,7 @@ import Dropoff from '@/app/request/dropoff';
 import Fare from '@/app/request/fare';
 import Pickup from '@/app/request/pickup';
 import { CustomerHome } from '@/features/request/CustomerHome';
+import { pressSettled } from '@/test/pressSettled';
 
 jest.mock('expo-splash-screen', () => ({
   preventAutoHideAsync: jest.fn(async () => true),
@@ -125,7 +126,7 @@ function renderApp() {
 }
 
 const press = async (name: string | RegExp) =>
-  fireEvent.press(await screen.findByRole('button', { name }));
+  pressSettled(await screen.findByRole('button', { name }));
 
 /** Signs in and walks to the fare step. */
 async function goToFare(router: Awaited<ReturnType<typeof renderApp>>) {

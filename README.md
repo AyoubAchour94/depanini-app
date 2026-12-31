@@ -355,6 +355,16 @@ refused account leaves no Firebase user behind.
 with large text, in every language, and checks that the error is brought into view both times. It
 needs only the customer web app and the Auth emulator.
 
+`e2e/web/forgot-password.spec.ts` leaves a field empty and loses the connection on the sign-in
+forms, on a small phone at normal and large text in every language: each is said at once, and a
+reset link asked for offline is not sent later. It needs the customer web app and the Auth emulator.
+
+`e2e/web/double-tap.spec.ts` taps a button and then the same point again once the server has
+answered and another button is there, for each place where that second tap would cost something
+(the offer screen, the job's steps, the customer's offers, sending a request, paying). The second
+tap does nothing; a later one works. It answers the API in the browser, so it needs only the two
+web apps and the Auth emulator.
+
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web
 for each variant. `pnpm share both` provides that on the default ports
 (customer 8081, driver 8082); or start your own, with the web apps pointed at

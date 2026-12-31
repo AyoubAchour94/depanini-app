@@ -83,6 +83,8 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
                 <Button
                   kind="secondary"
                   title={t.decline}
+                  // By place: when the list changes, another driver's button takes it.
+                  action={`decline ${i}`}
                   disabled={busy}
                   onPress={() => decline.mutate(offer.id)}
                 />
@@ -91,7 +93,12 @@ export function OffersList({ request, focused }: { request: TowRequest; focused:
                 testID="offer-accept"
                 style={[styles.accept, { minWidth: acceptWord + BUTTON_SIDES }]}
               >
-                <Button title={t.accept} disabled={busy} onPress={() => void onAccept(offer)} />
+                <Button
+                  title={t.accept}
+                  action={`accept ${i}`}
+                  disabled={busy}
+                  onPress={() => void onAccept(offer)}
+                />
               </View>
             </View>
           </View>

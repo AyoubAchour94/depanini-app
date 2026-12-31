@@ -5,6 +5,7 @@ import { expect, type Locator, type Page, type Route, test } from '@playwright/t
 import { estimateRoadDistanceM, fareBounds, suggestFare } from '../../packages/shared/src/fare';
 import { TUNISIA_BOUNDS } from '../../packages/shared/src/geo';
 
+import { clickSettled } from './clickSettled';
 import { enlargeText, layoutProblems, scrollTo } from './layout';
 import { stubMap } from './mapStub';
 
@@ -810,7 +811,9 @@ for (const app of ['customer', 'driver'] as const) {
           state.job = job('towing');
           await open();
           await button(driver.jobCardAction).click();
-          await page.locator('[data-testid="map-sheet-footer"]:visible [role="button"]').click();
+          await clickSettled(
+            page.locator('[data-testid="map-sheet-footer"]:visible [role="button"]'),
+          );
           await expect(button(trip.sendRating)).toBeVisible();
           await check(page, where('job-summary'));
           state.job = null;

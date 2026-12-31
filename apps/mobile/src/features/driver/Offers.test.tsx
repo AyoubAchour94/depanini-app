@@ -7,7 +7,9 @@ import { Alert, Linking } from 'react-native';
 import { DriverHome } from './DriverHome';
 import { JobScreen } from './JobScreen';
 import { RequestDetailsScreen } from './RequestDetailsScreen';
+import { pressSettled } from '@/test/pressSettled';
 import { createTestQueryClient } from '@/test/queryClient';
+import { SETTLE_MS } from '@/ui/useSettledPress';
 
 jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(),
@@ -123,7 +125,7 @@ const flush = () => act(async () => jest.advanceTimersByTime(0));
 const pickReason = async (name: string) =>
   act(async () => fireEvent.press(screen.getByRole('radio', { name })));
 const press = async (name: string | RegExp) => {
-  await act(async () => fireEvent.press(screen.getByRole('button', { name })));
+  await act(async () => pressSettled(screen.getByRole('button', { name })));
   await flush();
 };
 
@@ -403,6 +405,71 @@ describe('a sent offer', () => {
     await flush();
 
     expect(await screen.findByText('Your offer expired')).toBeOnTheScreen();
+  });
+});
+
+describe('a second tap that comes with the reply', () => {
+  /** A press as it lands, with no time taken first. */
+  const tap = async (name: string) => {
+    await act(async () => fireEvent.press(screen.getByRole('button', { name })));
+    await flush();
+  };
+  const later = () => act(async () => jest.advanceTimersByTime(SETTLE_MS));
+  const posts = (api: ReturnType<typeof mockApi>) => ({
+    offers: () => api.calls(`POST /tow-requests/${REQUEST_ID}/offers`).length,
+    withdrawals: () => api.calls(`POST /offers/${OFFER_ID}/withdraw`).length,
+  });
+  /** The offer screen with an offer of 65 TND picked, sent and then withdrawn by the driver. */
+  async function withdrawn() {
+    const api = mockApi();
+    await renderApp('/job-offer/' + REQUEST_ID);
+    await flush();
+    await act(async () =>
+      fireEvent.press(screen.getByRole('radio', { name: 'Counter-offer 65 TND' })),
+    );
+    server.offers = [offer];
+    await press('Offer 65');
+    server.offers = [{ ...offer, status: 'withdrawn' }];
+    await press('Withdraw offer');
+    expect(await screen.findByText('You withdrew your offer')).toBeOnTheScreen();
+    return posts(api);
+  }
+
+  it('does not accept the job after Withdraw', async () => {
+    const sent = await withdrawn();
+
+    await tap('Accept 60 TND');
+    expect(sent.offers()).toBe(1);
+
+    await later();
+    await tap('Accept 60 TND');
+    expect(sent.offers()).toBe(2);
+  });
+
+  it('does not offer again after Withdraw', async () => {
+    const sent = await withdrawn();
+
+    await tap('Offer 65');
+    expect(sent.offers()).toBe(1);
+
+    await later();
+    await tap('Offer 65');
+    expect(sent.offers()).toBe(2);
+  });
+
+  it('does not withdraw the offer just sent', async () => {
+    const api = mockApi();
+    await renderApp('/job-offer/' + REQUEST_ID);
+    await flush();
+    server.offers = [offer];
+    await press('Accept 60 TND');
+
+    await tap('Withdraw offer');
+    expect(posts(api).withdrawals()).toBe(0);
+
+    await later();
+    await tap('Withdraw offer');
+    expect(posts(api).withdrawals()).toBe(1);
   });
 });
 

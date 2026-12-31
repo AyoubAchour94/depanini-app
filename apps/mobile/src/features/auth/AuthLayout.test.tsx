@@ -5,13 +5,21 @@ import { ScrollView, View, type ViewProps } from 'react-native';
 import { I18nextProvider } from 'react-i18next';
 
 import { DeleteAccountScreen } from '@/features/account/DeleteAccountScreen';
-import { reauthenticate, signIn, signInWithGoogle } from '@/auth/firebase-auth';
+import {
+  reauthenticate,
+  sendPasswordReset,
+  signIn,
+  signInWithGoogle,
+  signUp,
+} from '@/auth/firebase-auth';
 import { i18n } from '@/i18n';
 import { createTestQueryClient } from '@/test/queryClient';
 import { renderWithI18n } from '@/test/render';
 
 import { AuthLayout, Notice } from './AuthLayout';
+import { ForgotPasswordScreen } from './ForgotPasswordScreen';
 import { SignInScreen } from './SignInScreen';
+import { SignUpScreen } from './SignUpScreen';
 
 let mockAuth: object = { status: 'signed-out' };
 jest.mock('@/auth/AuthProvider', () => ({ useAuth: () => mockAuth }));
@@ -19,6 +27,8 @@ jest.mock('@/auth/apple', () => ({ isAppleSignInAvailable: () => false }));
 jest.mock('@/auth/google', () => ({ isGoogleSignInAvailable: () => true }));
 jest.mock('@/auth/firebase-auth', () => ({
   signIn: jest.fn(async () => {}),
+  signUp: jest.fn(async () => {}),
+  sendPasswordReset: jest.fn(async () => {}),
   signInWithGoogle: jest.fn(async () => 'done'),
   reauthenticate: jest.fn(async () => {}),
   currentUid: () => 'u1',
@@ -170,6 +180,22 @@ describe('a refusal that comes back at once', () => {
     await pressTwice('Sign in');
     await fireEvent.changeText(screen.getByLabelText('Password'), 'secret12');
     expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('is shown again for a sign-up', async () => {
+    jest.mocked(signUp).mockImplementation(refuse('auth/email-already-in-use'));
+    await renderWithI18n(withClient(<SignUpScreen />));
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'a@example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'secret1');
+    await fireEvent.changeText(screen.getByLabelText('Confirm password'), 'secret1');
+    await pressTwice('Create account');
+  });
+
+  it('is shown again for a reset link', async () => {
+    jest.mocked(sendPasswordReset).mockImplementation(refuse('auth/too-many-requests'));
+    await renderWithI18n(withClient(<ForgotPasswordScreen />));
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'a@example.com');
+    await pressTwice('Send reset link');
   });
 
   it('is shown again for a provider', async () => {
