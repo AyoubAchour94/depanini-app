@@ -13,8 +13,8 @@ export const scrollTo = (page: Page, edge: 'top' | 'end') =>
 /** Enlarges every text on the page; React Native Web sizes text in px, so zooming is not enough. */
 export const enlargeText = (page: Page, factor: number) =>
   page.evaluate((by) => {
-    const texts = [...document.querySelectorAll<HTMLElement>('div, span')].filter((el) =>
-      [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE),
+    const texts = [...document.querySelectorAll<HTMLElement>('div, span, h1, h2, h3')].filter(
+      (el) => [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE),
     );
     const sizes = texts.map((el) => {
       const style = getComputedStyle(el);
@@ -33,7 +33,8 @@ export const enlargeText = (page: Page, factor: number) =>
  * across lines anywhere, or in a control wider than the room inside its padding (on
  * Android and iOS that breaks it) or within 4px of its sides, no text cut short,
  * no text out of the filled box it sits in, nothing on top of anything (the map
- * sheet included). Left out: screens kept
+ * sheet included), no price, plate or word and its "?" split over two lines, and
+ * room between a fare and its stepper buttons. Left out: screens kept
  * mounted but hidden, the map's own elements, and the back button of the web
  * navigation header (native apps draw their own).
  */
@@ -130,6 +131,52 @@ export const layoutProblems = (page: Page) =>
         ) {
           problems.push(`"${node.data}" sticks out of its box`);
         }
+      }
+    }
+
+    // What reads as one thing stays on one line: a price, the test plate, and a word
+    // with the punctuation French puts a space before.
+    const blocks = new Map<Element, Text[]>();
+    for (const node of textNodes(document.body)) {
+      let block: Element = node.parentElement!;
+      while (/^inline/.test(getComputedStyle(block).display)) block = block.parentElement!;
+      blocks.set(block, [...(blocks.get(block) ?? []), node]);
+    }
+    for (const nodes of blocks.values()) {
+      const whole = nodes.map((node) => node.data).join('');
+      for (const unit of whole.matchAll(/\d[\d.,]*\s+TND|123\s+TU\s+4567|\S+\s+[?!:;»]/g)) {
+        let start = 0;
+        const rects = nodes.flatMap((node) => {
+          const from = Math.max(unit.index - start, 0);
+          const to = Math.min(unit.index + unit[0].length - start, node.length);
+          start += node.length;
+          // Word by word: the space a line ends on has a box of its own.
+          return from < to
+            ? [...node.data.slice(from, to).matchAll(/\S+/g)].flatMap((word) =>
+                rectsOf(node, from + word.index, from + word.index + word[0].length),
+              )
+            : [];
+        });
+        // On one line the parts' middles are level, whatever their sizes. (Their boxes
+        // can't be compared: glyph boxes of neighbouring lines overlap.)
+        const middles = rects.map((r) => r.top + r.height / 2);
+        const tallest = Math.max(...rects.map((r) => r.height));
+        if (Math.max(...middles) - Math.min(...middles) > tallest / 2) {
+          problems.push(`"${unit[0]}" is split across lines`);
+        }
+      }
+    }
+    for (const amount of document.querySelectorAll('[data-testid="fare-amount"]')) {
+      if (!shown(amount)) continue;
+      const figure = textNodes(amount).flatMap((node) => linesOf(node));
+      for (const button of amount.parentElement!.querySelectorAll('[role="button"]')) {
+        const box = button.getBoundingClientRect();
+        const near = figure.some(
+          (r) =>
+            Math.max(box.left - r.right, r.left - box.right) < 6 &&
+            Math.max(box.top - r.bottom, r.top - box.bottom) < 6,
+        );
+        if (near) problems.push(`"${button.getAttribute('aria-label')}" touches the fare`);
       }
     }
 

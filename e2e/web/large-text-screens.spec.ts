@@ -237,6 +237,9 @@ async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) 
     if (pathname === '/tow-requests' || pathname === '/driver/jobs') {
       return json(route, { items: [paid], nextCursor: null });
     }
+    if (pathname === '/tow-requests/estimate') {
+      return json(route, { distanceM: 18_400, suggestedFare: 85, minFare: 68, maxFare: 255 });
+    }
     if (pathname === `/tow-requests/${TRIP_ID}`) return json(route, paid);
     if (pathname === `/tow-requests/${TRIP_ID}/offers`) {
       return json(route, [matchingOffer, offer]);
@@ -331,8 +334,35 @@ async function shoot(page: Page, name: string) {
   await scrollTo(page, 'top');
 }
 
+/**
+ * A price or a plate is held together by layout alone: what is copied from the page,
+ * and what a screen reader is given, has ordinary spaces.
+ */
+async function expectPlainSpaces(page: Page, where: string) {
+  const read = await page.evaluate(() => [
+    document.body.innerText,
+    ...[...document.querySelectorAll('[aria-label]')].map((el) => el.getAttribute('aria-label')!),
+  ]);
+  expect
+    .soft(
+      read.filter((value) => /\d\u00a0TND|TU\u00a0|\u00a0[?!:;»]/.test(value)),
+      `${where}, non-breaking spaces`,
+    )
+    .toEqual([]);
+}
+
+/** How many lines a text takes. */
+const lineCount = (target: Locator) =>
+  target.evaluate((el) =>
+    Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+  );
+
 /** Checks the screen in view at normal and at larger text. Reload before the next screen. */
-async function check(page: Page, where: string, { sheet = false } = {}) {
+async function check(
+  page: Page,
+  where: string,
+  { sheet = false, atNormal }: { sheet?: boolean; atNormal?: () => Promise<void> } = {},
+) {
   if (sheet) await openSheet(page);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(500);
@@ -341,6 +371,8 @@ async function check(page: Page, where: string, { sheet = false } = {}) {
   await expect
     .soft(async () => expect(await layoutProblems(page)).toEqual([]), `${where}, normal text`)
     .toPass({ timeout: 3_000 });
+  await expectPlainSpaces(page, where);
+  await atNormal?.();
   await enlargeText(page, LARGE_TEXT);
   if (sheet) await openSheet(page);
   await page.waitForTimeout(500);
@@ -440,9 +472,30 @@ for (const app of ['customer', 'driver'] as const) {
           await page.getByRole('switch').click();
           await expect(page.getByRole('button', { name: /Avenue Habib/ })).toBeVisible();
           await check(page, where('home-online'), { sheet: true });
+          // The request's card shows where to take the vehicle, not only where it is.
+          const route = page.getByText(/La Marsa/).locator('visible=true');
+          await expect
+            .soft(route, 'route on the request card')
+            .toHaveCSS('-webkit-line-clamp', 'none');
           await page.getByRole('button', { name: /Avenue Habib/ }).click();
           await expect(page.getByRole('radio').first()).toBeVisible();
-          await check(page, where('offer'), { sheet: true });
+          const offering = copy(code, 'driver');
+          await check(page, where('offer'), {
+            sheet: true,
+            // Each of the two buttons says its price in one line.
+            atNormal: async () => {
+              for (const key of ['offerFor', 'accept']) {
+                const label = new RegExp(`^.?${offering[key].split(' {{')[0]}`);
+                const title = page.getByRole('button', { name: label }).locator('div').last();
+                expect.soft(await lineCount(title), `${code} ${key} button`).toBe(1);
+              }
+            },
+          });
+          // The request's title is not squeezed into a column beside the fare.
+          const title = text(
+            `${copy(code, 'request').vehicleOptions.suv_van} · ${copy(code, 'request').problemOptions.out_of_fuel}`,
+          );
+          expect.soft(await lineCount(title), `${code} offer title`).toBeLessThanOrEqual(2);
 
           // Account, with an email that needs several lines and the truck's plate.
           state.email = `karim.ben-salah.depannage@example-remorquage.tn`;
@@ -455,6 +508,17 @@ for (const app of ['customer', 'driver'] as const) {
           expect.soft(await plateOrder(truck), 'plate on Account').toEqual(['123', 'TU', '4567']);
           expect.soft(await page.locator('body').innerText()).not.toContain('\u200B');
           state.email = undefined;
+
+          // Deleting the account: the password placeholder starts on the reading side.
+          await open();
+          await button(account.title).click();
+          await button(account.deleteLink).click();
+          const password = page.locator('input[type="password"]:visible');
+          await expect(password).toBeVisible();
+          await check(page, where('delete-account'));
+          await expect
+            .soft(password)
+            .toHaveCSS('text-align', code === 'ar' ? 'right' : /^(start|left)$/);
 
           // A past job.
           await open();
@@ -530,6 +594,17 @@ for (const app of ['customer', 'driver'] as const) {
           await radio(home.vehicleOptions.motorcycle).click();
           await radio(home.problemOptions.out_of_fuel).click();
           await check(page, where('details'));
+          await open();
+          await button(home.requestTow).click();
+          await expect(button(home.confirmPickup)).toBeEnabled({ timeout: 30_000 });
+          await button(home.confirmPickup).click();
+          await field(home.dropoffLabel).fill('marsa');
+          await page.getByRole('button', { name: /Marsa/ }).first().click();
+          await radio(home.vehicleOptions.car).click();
+          await radio(home.problemOptions.breakdown).click();
+          await button(home.next).click();
+          await expect(button(home.increaseFare)).toBeVisible();
+          await check(page, where('fare'), { sheet: true });
 
           // The active request: waiting with an offer, assigned, then over.
           const openActive = async () => {

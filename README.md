@@ -331,8 +331,9 @@ job, job summary and lists, on the Account screen, and on the customer's offers,
 active trip, trip complete, history, trip detail and "report a problem", in
 every language, on the small phone at normal and larger text
 (`e2e/web/large-text-screens.spec.ts`). They also catch a word broken in two,
-a line cut short, text outside its box or under the bottom sheet, and a label
-against the sides of its button. It answers the API in the browser, so it needs
+a line cut short, text outside its box or under the bottom sheet, a label
+against the sides of its button, a price or plate split over two lines, and a
+stepper button against its fare. It answers the API in the browser, so it needs
 only the two web apps and the Auth emulator, and `E2E_SHOTS_DIR` makes it write
 a screenshot of each screen.
 
