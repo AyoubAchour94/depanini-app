@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 
 import { expect, type Locator, type Page, type Route, test } from '@playwright/test';
 
+import { estimateRoadDistanceM, fareBounds, suggestFare } from '../../packages/shared/src/fare';
+import { TUNISIA_BOUNDS } from '../../packages/shared/src/geo';
+
 import { enlargeText, layoutProblems, scrollTo } from './layout';
 import { stubMap } from './mapStub';
 
@@ -27,10 +30,22 @@ const LARGE_TEXT = 1.6;
 const LARGEST_TEXT = 2;
 /** Long, as many Tunisian names are: it must stay readable. */
 const DRIVER_NAME = 'Abderrahmane Ben Abdallah';
+/** A name of 45 letters with no space to break at (#229). */
+const UNBROKEN_NAME = 'Abderrahmanebenabdallahelmouradielhammamiabcd';
 const PASSWORD = 'Passw0rd!e2e';
 const run = Date.now().toString(36);
 const TUNIS = { latitude: 36.8065, longitude: 10.1815 };
 const TRIP_ID = '7b0c8f2e-5d1a-4c3b-9e6f-2a1b3c4d5e6f';
+/** The dearest a tow can be priced: across the whole country, the largest vehicle. */
+const HIGHEST_FARE = fareBounds(
+  suggestFare(
+    estimateRoadDistanceM(
+      { latitude: TUNISIA_BOUNDS.minLatitude, longitude: TUNISIA_BOUNDS.minLongitude },
+      { latitude: TUNISIA_BOUNDS.maxLatitude, longitude: TUNISIA_BOUNDS.maxLongitude },
+    ),
+    'suv_van',
+  ),
+).max;
 const LANGUAGES = ['en', 'fr', 'ar'] as const;
 type Language = (typeof LANGUAGES)[number];
 
@@ -44,6 +59,27 @@ const DROPOFF = {
   longitude: 10.3247,
   address: 'Avenue de la Liberté 12, 2078 La Marsa, Tunisie',
 };
+/** Addresses far longer than a line, as each of the languages' users may have them. */
+const LONG_ADDRESSES = {
+  latin: {
+    pickup:
+      'Boulevard du 7 Novembre, Résidence les Jardins de Carthage Bloc B, 2016 Carthage, Tunisie',
+    dropoff:
+      'Garage Ben Abdallah et Fils, Zone Industrielle de la Charguia 2 Rue 8612, 2035 Tunis, Tunisie',
+  },
+  arabic: {
+    pickup: 'شارع الطيب المهيري إقامة حدائق قرطاج العمارة ب المدخل الثالث, 2016 قرطاج, تونس',
+    dropoff: 'ورشة الإخوة بن عبد الله للميكانيك بالمنطقة الصناعية الشرقية الثانية, 2035 تونس, تونس',
+  },
+};
+type Addresses = (typeof LONG_ADDRESSES)['latin'];
+/** The street and area of an address, as the short route shows it. */
+const short = (address: string) =>
+  address
+    .split(', ')
+    .slice(0, 2)
+    .map((part) => part.replace(/^\d{4} /, ''))
+    .join(', ');
 const minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
 
 const request = (status: string, extra: object = {}) => ({
@@ -192,6 +228,14 @@ const rejected = {
   missingKinds: [],
 };
 
+/** Every person the mocked API names. */
+const NAMES = new RegExp(
+  [DRIVER_NAME, CUSTOMER_PROFILE.fullName, DRIVER_PROFILE.fullName, 'Mohamed Ali Chaabouni'].join(
+    '|',
+  ),
+  'g',
+);
+
 /** What the browser-side API answers; a screen sets it before opening. */
 interface ApiState {
   profile: boolean;
@@ -199,6 +243,20 @@ interface ApiState {
   job: unknown;
   verification?: unknown;
   email?: string;
+  /** Everyone is called `UNBROKEN_NAME`. */
+  unbrokenNames?: boolean;
+  /** The addresses of every request, instead of the usual ones. */
+  addresses?: Addresses;
+  /** How the driver's offer on the nearby request ended, if there is one. */
+  offerStatus?: 'declined' | 'expired' | 'withdrawn';
+  /** The customer's fare on the nearby request, instead of the usual one. */
+  fare?: number;
+  /** The short title, "Car · Breakdown", instead of the long one. */
+  shortTitle?: boolean;
+  /** The status the API refuses the driver's offers with. */
+  refuse?: number;
+  /** The fares of the offers the driver app sent. */
+  sent?: number[];
 }
 
 const CORS = {
@@ -208,13 +266,21 @@ const CORS = {
 };
 
 async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) {
-  const json = (route: Route, body: unknown, status = 200) =>
-    route.fulfill({
+  const json = (route: Route, body: unknown, status = 200) => {
+    let text = JSON.stringify(body);
+    if (state.unbrokenNames) text = text.replace(NAMES, UNBROKEN_NAME);
+    if (state.addresses) {
+      text = text
+        .replaceAll(PICKUP.address, state.addresses.pickup)
+        .replaceAll(DROPOFF.address, state.addresses.dropoff);
+    }
+    return route.fulfill({
       status,
       contentType: 'application/json',
       headers: CORS,
-      body: JSON.stringify(body),
+      body: text,
     });
+  };
   const maybe = (route: Route, body: unknown) =>
     body === null ? route.fulfill({ status: 204, headers: CORS }) : json(route, body);
 
@@ -244,6 +310,10 @@ async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) 
     }
     if (pathname === `/tow-requests/${TRIP_ID}`) return json(route, paid);
     if (pathname === `/tow-requests/${TRIP_ID}/offers`) {
+      if (route.request().method() === 'POST') {
+        state.sent?.push(route.request().postDataJSON().fare);
+        return state.refuse ? json(route, {}, state.refuse) : json(route, offer);
+      }
       return json(route, [matchingOffer, offer]);
     }
     if (pathname === `/tow-requests/${TRIP_ID}/receipt`) return json(route, receipt);
@@ -251,8 +321,18 @@ async function mockApi(page: Page, app: 'customer' | 'driver', state: ApiState) 
     if (pathname === '/driver/presence') {
       return json(route, { online: true, updatedAt: new Date().toISOString() });
     }
-    if (pathname === '/driver/requests/nearby') return json(route, [nearby]);
-    if (pathname === '/driver/offers/active') return json(route, []);
+    if (pathname === '/driver/requests/nearby') {
+      return json(route, [
+        {
+          ...nearby,
+          ...(state.shortTitle && { vehicleType: 'car', problemType: 'breakdown' }),
+          ...(state.fare && { proposedFare: state.fare, maxFare: HIGHEST_FARE }),
+        },
+      ]);
+    }
+    if (pathname === '/driver/offers/active') {
+      return json(route, state.offerStatus ? [{ ...offer, status: state.offerStatus }] : []);
+    }
     if (pathname === '/driver/job/complete') {
       state.job = null;
       return json(route, paid);
@@ -316,8 +396,9 @@ async function openSheet(page: Page) {
 }
 
 /** A screenshot per screenful, scrolling every scrolling area together. */
-async function shoot(page: Page, name: string) {
+async function shoot(page: Page, name: string, { scroll = true } = {}) {
   if (!SHOTS_DIR) return;
+  if (!scroll) return void (await page.screenshot({ path: `${SHOTS_DIR}/${name}.png` }));
   await scrollTo(page, 'top');
   for (let part = 1; part <= 8; part += 1) {
     await page.screenshot({ path: `${SHOTS_DIR}/${name}-${part}.png` });
@@ -359,17 +440,124 @@ const lineCount = (target: Locator) =>
     Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
   );
 
+/** Whether all of `target` is drawn inside `box`. */
+async function expectWithin(target: Locator, box: Locator, what: string) {
+  const inner = (await target.boundingBox())!;
+  const outer = (await box.boundingBox())!;
+  expect.soft(inner.y, `${what}, top`).toBeGreaterThanOrEqual(outer.y - 0.5);
+  expect
+    .soft(inner.y + inner.height, `${what}, bottom`)
+    .toBeLessThanOrEqual(outer.y + outer.height + 0.5);
+}
+
+/**
+ * The offer screen as it opens, nothing dragged or scrolled: the fare, both addresses,
+ * the counter-offer amounts, the button that sends one and Accept are all there. Picking
+ * an amount and sending it works from here, and neither Accept nor an amount moves (#229).
+ */
+async function checkOfferFirstView(page: Page, code: Language, state: ApiState, where: string) {
+  const driver = copy(code, 'driver');
+  const content = page.locator('[data-testid="map-sheet-content"]:visible');
+  const footer = page.locator('[data-testid="map-sheet-footer"]:visible');
+  const accept = footer.getByRole('button');
+  await expect(page.getByRole('radio').first()).toBeVisible();
+  // The sheet grows into place.
+  await page.waitForTimeout(800);
+  await shoot(page, `${where}-first`, { scroll: false });
+  await expect(accept, `${code}: Accept alone at the bottom`).toHaveCount(1);
+  await expectWithin(accept, page.locator('body'), `${code} Accept`);
+  const proposed = state.fare ?? nearby.proposedFare;
+  const counter = proposed + 5;
+  const fare = content.getByText(new RegExp(`^\u200f?${proposed}\\sTND$`)).first();
+  await expectWithin(fare, content, `${code} fare`);
+  const chips = content.getByRole('radio');
+  await expect(chips).toHaveCount(3);
+  for (const chip of await chips.all()) await expectWithin(chip, content, `${code} amount`);
+  // Both addresses, above the amounts and read before them.
+  const addresses = state.addresses ?? { pickup: PICKUP.address, dropoff: DROPOFF.address };
+  const stops = content.getByTestId('route-summary').getByRole('group');
+  await expect(stops).toHaveCount(2);
+  for (const [i, end] of (['pickup', 'dropoff'] as const).entries()) {
+    await expect(stops.nth(i)).toHaveAccessibleName(
+      `${driver[`${end}Label`]}, ${short(addresses[end])}`,
+    );
+    await expectWithin(stops.nth(i), content, `${code} ${end} address`);
+    // On one line each, so that a long one leaves the amounts where they are.
+    expect((await stops.nth(i).boundingBox())!.height, `${code} ${end} line`).toBeLessThan(30);
+  }
+  const first = (target: Locator) => target.boundingBox().then((box) => box!.y);
+  expect(await first(stops.nth(1)), `${code} addresses before amounts`).toBeLessThan(
+    await first(chips.first()),
+  );
+  const offering = (amount: number) =>
+    content.getByRole('button', {
+      name: driver.offerFor.replace('{{fare}}', String(amount)),
+      exact: true,
+    });
+  await expect(offering(proposed)).toBeDisabled();
+  await expectWithin(offering(proposed), content, `${where} Offer button`);
+
+  const before = await accept.boundingBox();
+  // Where each amount is: a picked one is in bold, up to a pixel wider with four digits.
+  const places = async () =>
+    Promise.all(
+      (await chips.all()).map(async (chip) => {
+        const { x, y } = (await chip.boundingBox())!;
+        return [Math.round(x), Math.round(y)];
+      }),
+    );
+  const amounts = await places();
+  await chips.first().click();
+  await expect(offering(counter)).toBeEnabled();
+  await expectWithin(offering(counter), content, `${where} Offer button after picking`);
+  expect.soft(await accept.boundingBox(), `${code} Accept after picking`).toEqual(before);
+  const moved = (await places()).map(([x, y], i) =>
+    Math.max(Math.abs(x! - amounts[i]![0]!), Math.abs(y! - amounts[i]![1]!)),
+  );
+  expect.soft(Math.max(...moved), `${where} amounts after picking`).toBeLessThanOrEqual(1);
+  await shoot(page, `${where}-picked`, { scroll: false });
+  state.sent = [];
+  await offering(counter).click();
+  await expect.poll(() => state.sent, `${code} counter-offer sent`).toEqual([counter]);
+  if (!state.refuse) return;
+
+  // Refused: why takes the label's place, and the button is still all there.
+  const why = state.refuse === 400 ? driver.fareRejected : driver.sendFailed;
+  await expect(content.getByText(why, { exact: true })).toBeVisible();
+  await expect(offering(counter)).toBeEnabled();
+  await shoot(page, `${where}-refused`, { scroll: false });
+  await expectWithin(content.getByText(why, { exact: true }), content, `${where} why`);
+  await expectWithin(offering(counter), content, `${where} Offer button after a refusal`);
+  expect.soft(await accept.boundingBox(), `${where} Accept after a refusal`).toEqual(before);
+}
+
+/** The arrow of the map's back button is drawn inside its circle, itself a 44px target. */
+async function expectArrowInCircle(page: Page, code: Language, where: string) {
+  const back = page.getByRole('button', { name: copy(code, 'common').back, exact: true });
+  const problems = await back.locator('visible=true').evaluate((button) => {
+    const circle = button.getBoundingClientRect();
+    const out = [...button.querySelectorAll('*')].filter((part) => {
+      const box = part.getBoundingClientRect();
+      return (
+        box.left < circle.left - 0.5 ||
+        box.right > circle.right + 0.5 ||
+        box.top < circle.top - 0.5 ||
+        box.bottom > circle.bottom + 0.5
+      );
+    });
+    return { out: out.length, small: Math.min(circle.width, circle.height) < 43.5 };
+  });
+  expect.soft(problems, `${where}, back arrow`).toEqual({ out: 0, small: false });
+}
+
 /** Enlarges a screen `check` has just seen further, to the largest size, and checks it again. */
 async function checkLargest(page: Page, where: string) {
   await enlargeText(page, LARGEST_TEXT / LARGE_TEXT);
   await openSheet(page);
   await page.waitForTimeout(500);
   await shoot(page, `${where}-largest`);
-  // The round back button's "‹" outgrows its circle at this size: known, and not about prices.
-  const problems = async () =>
-    (await layoutProblems(page)).filter((problem) => !problem.startsWith('"‹"'));
   await expect
-    .soft(async () => expect(await problems()).toEqual([]), `${where}, largest text`)
+    .soft(async () => expect(await layoutProblems(page)).toEqual([]), `${where}, largest text`)
     .toPass({ timeout: 3_000 });
 }
 
@@ -377,7 +565,11 @@ async function checkLargest(page: Page, where: string) {
 async function check(
   page: Page,
   where: string,
-  { sheet = false, atNormal }: { sheet?: boolean; atNormal?: () => Promise<void> } = {},
+  {
+    sheet = false,
+    atNormal,
+    mayBreak,
+  }: { sheet?: boolean; atNormal?: () => Promise<void>; mayBreak?: string } = {},
 ) {
   if (sheet) await openSheet(page);
   await page.evaluate(() => document.fonts.ready);
@@ -385,7 +577,10 @@ async function check(
   await shoot(page, `${where}-normal`);
   // Soft, so one run lists every screen that is wrong.
   await expect
-    .soft(async () => expect(await layoutProblems(page)).toEqual([]), `${where}, normal text`)
+    .soft(
+      async () => expect(await layoutProblems(page, { mayBreak })).toEqual([]),
+      `${where}, normal text`,
+    )
     .toPass({ timeout: 3_000 });
   await expectPlainSpaces(page, where);
   await atNormal?.();
@@ -394,7 +589,10 @@ async function check(
   await page.waitForTimeout(500);
   await shoot(page, `${where}-large`);
   await expect
-    .soft(async () => expect(await layoutProblems(page)).toEqual([]), `${where}, large text`)
+    .soft(
+      async () => expect(await layoutProblems(page, { mayBreak })).toEqual([]),
+      `${where}, large text`,
+    )
     .toPass({ timeout: 3_000 });
 }
 
@@ -494,6 +692,67 @@ for (const app of ['customer', 'driver'] as const) {
             .soft(route, 'route on the request card')
             .toHaveCSS('-webkit-line-clamp', 'none');
           await page.getByRole('button', { name: /Avenue Habib/ }).click();
+          await checkOfferFirstView(page, code, state, where('offer'));
+
+          // The offer screen as `set` makes it, opened from the list.
+          type Case = Pick<
+            ApiState,
+            'addresses' | 'offerStatus' | 'fare' | 'shortTitle' | 'refuse'
+          >;
+          const openOffer = async (set: Case) => {
+            Object.assign(state, set);
+            await open();
+            await page.getByRole('switch').click();
+            const pickup = short(set.addresses?.pickup ?? PICKUP.address).slice(0, 20);
+            await page.getByRole('button').filter({ hasText: pickup }).click();
+            await expect(page.getByRole('radio').first()).toBeVisible();
+          };
+          const usual: Case = {
+            addresses: undefined,
+            offerStatus: undefined,
+            fare: undefined,
+            shortTitle: undefined,
+            refuse: undefined,
+          };
+          const long = LONG_ADDRESSES[code === 'ar' ? 'arabic' : 'latin'];
+          // A four-digit fare takes more room beside the title, and a notice or a refusal of
+          // two lines takes the label's: everything is still in the first view.
+          const dear = HIGHEST_FARE - 15; // leaves room for the three amounts above it
+          const cases: [string, Case][] = [
+            ['offer-declined', { offerStatus: 'declined' }],
+            ['offer-1000', { fare: 1000 }],
+            ['offer-1000-short', { fare: 1000, shortTitle: true }],
+            ['offer-highest', { fare: dear }],
+            ['offer-highest-declined', { fare: dear, offerStatus: 'declined' }],
+            ['offer-1000-expired', { fare: 1000, offerStatus: 'expired' }],
+            ['offer-highest-withdrawn', { fare: dear, shortTitle: true, offerStatus: 'withdrawn' }],
+            ['offer-888-refused', { fare: 888, addresses: long, refuse: 400 }],
+            ['offer-highest-refused', { fare: dear, addresses: long, refuse: 400 }],
+            ['offer-1000-failed', { fare: 1000, refuse: 500 }],
+            ['offer-long', { addresses: long }],
+          ];
+          for (const [name, set] of cases) {
+            await openOffer({ ...usual, ...set });
+            await checkOfferFirstView(page, code, state, where(name));
+          }
+          // At larger text the long addresses, cut up here, are in full further down.
+          await openOffer({ ...usual, addresses: long });
+          await check(page, where('offer-long'), { sheet: true });
+          await checkLargest(page, where('offer-long'));
+          for (const address of Object.values(long)) {
+            await expect(
+              page.locator('[data-testid="map-sheet-content"]:visible').getByText(address),
+              `${code} full address`,
+            ).toHaveCount(1);
+          }
+          await openOffer({ ...usual, fare: dear });
+          await check(page, where('offer-highest'), { sheet: true });
+          await checkLargest(page, where('offer-highest'));
+          Object.assign(state, usual);
+          // The same request again, at normal text and nothing picked.
+          await open();
+          await page.getByRole('switch').click();
+          await page.getByRole('button', { name: /Avenue Habib/ }).click();
           await expect(page.getByRole('radio').first()).toBeVisible();
           const offering = copy(code, 'driver');
           await check(page, where('offer'), {
@@ -513,6 +772,7 @@ for (const app of ['customer', 'driver'] as const) {
           );
           expect.soft(await lineCount(title), `${code} offer title`).toBeLessThanOrEqual(2);
           await checkLargest(page, where('offer'));
+          await expectArrowInCircle(page, code, where('offer'));
 
           // Account, with an email that needs several lines and the truck's plate.
           state.email = `karim.ben-salah.depannage@example-remorquage.tn`;
@@ -579,6 +839,28 @@ for (const app of ['customer', 'driver'] as const) {
           await button(driver.cancelJob).click();
           await expect(text(driver.cancelReasonRequired)).toBeVisible();
           await check(page, where('job-cancel'), { sheet: true });
+
+          // Names with no space to break at: they break inside the screen.
+          state.unbrokenNames = true;
+          const unbroken = { mayBreak: UNBROKEN_NAME };
+          const named = () => page.getByText(UNBROKEN_NAME).locator('visible=true').first();
+          await open();
+          await expect(named()).toBeVisible();
+          await check(page, where('long-home-job'), { ...unbroken, sheet: true });
+          await button(driver.jobCardAction).click();
+          await expect(button(driver.cancelJob)).toBeVisible();
+          await check(page, where('long-job'), { ...unbroken, sheet: true });
+          state.job = null;
+          await open();
+          await button(account.title).click();
+          await expect(button(account.signOut)).toBeVisible();
+          await check(page, where('long-account'), unbroken);
+          await open();
+          await page.getByRole('button', { name: account.title, exact: true }).waitFor();
+          await button(driver.myJobs).click();
+          await page.getByRole('button').filter({ hasText: 'La Marsa' }).first().click();
+          await expect(named()).toBeVisible();
+          await check(page, where('long-job-detail'), unbroken);
         } else {
           // Request details, reached like a customer does.
           await page.route(/\/search\/geocode\/v6\/forward/, (route) =>
@@ -685,7 +967,7 @@ for (const app of ['customer', 'driver'] as const) {
             await button(account.title).click();
             await button(home.myRequests).click();
             await expect(page.getByRole('button').filter({ hasText: 'La Marsa' })).toBeVisible();
-            await check(page, where('history'));
+            await check(page, where('history'), { mayBreak: UNBROKEN_NAME });
             await open();
             await button(account.title).click();
             await button(home.myRequests).click();
@@ -700,6 +982,28 @@ for (const app of ['customer', 'driver'] as const) {
           await button(trip.reportSend).click(); // Shows the validation messages.
           await radio(trip.reportCategories.overcharged).click();
           await check(page, where('report'));
+
+          // Names with no space to break at: they break inside the screen.
+          state.unbrokenNames = true;
+          const unbroken = { mayBreak: UNBROKEN_NAME };
+          const named = () => page.getByText(UNBROKEN_NAME).locator('visible=true').first();
+          state.active = request('open');
+          await openActive();
+          await expect(button(home.accept).first()).toBeVisible();
+          await check(page, where('long-active-open'), { ...unbroken, sheet: true });
+          state.active = ofCustomer;
+          await openActive();
+          await expect(named()).toBeVisible();
+          await check(page, where('long-driver-card'), { ...unbroken, sheet: true });
+          state.active = null;
+          await openTrip();
+          await expect(button(trip.share)).toBeVisible();
+          await expect(named()).toBeVisible();
+          await check(page, where('long-trip-detail'), unbroken);
+          await openTrip();
+          await button(trip.reportLink).click();
+          await button(trip.reportSend).click();
+          await check(page, where('long-report'), unbroken);
         }
       } finally {
         await context.close();

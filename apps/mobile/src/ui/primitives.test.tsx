@@ -147,11 +147,9 @@ describe('TextField', () => {
 
 describe('a fare between its stepper buttons', () => {
   const layout = (width: number) => ({ nativeEvent: { layout: { width } } });
-  /** The labels of the buttons and the fare, in the order they are drawn. */
+  /** The labels of the buttons and the fare's unit, in the order they are drawn. */
   const order = () =>
-    screen
-      .getAllByText(/^[−+]$|TND/)
-      .map((node) => String(node.props.children).replace('\u00a0', ' '));
+    screen.getAllByText(/^[−+]$|TND/).map((node) => String(node.props.children).trim());
 
   it('moves above them once it does not fit', async () => {
     await render(<FareStepper fare={85} min={68} max={255} onChange={jest.fn()} />);
@@ -160,9 +158,9 @@ describe('a fare between its stepper buttons', () => {
     await fireEvent(screen.getByTestId('fare-stepper'), 'layout', layout(320));
     // 56 for each button and 8 to each side of the fare leave it 192.
     await fireEvent(copy, 'layout', layout(192));
-    expect(order()).toEqual(['−', '85 TND', '+']);
+    expect(order()).toEqual(['−', 'TND', '+']);
     await fireEvent(copy, 'layout', layout(193));
-    expect(order()).toEqual(['85 TND', '−', '+']);
+    expect(order()).toEqual(['TND', '−', '+']);
   });
 });
 

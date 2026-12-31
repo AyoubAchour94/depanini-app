@@ -5,6 +5,7 @@ import { clampFare, FARE_LONG_STEP, FARE_STEP } from '@/features/request/fare';
 import { useRequestStrings } from '@/features/request/strings';
 import { useTheme } from '@/theme/theme';
 
+import { Num } from './Num';
 import { Text } from './Text';
 import { WidestWord } from './WidestWord';
 
@@ -27,9 +28,14 @@ export function FareStepper({ fare, min, max, onChange }: FareStepperProps) {
   const stacked = rowWidth > 0 && fareWidth + 2 * (BUTTON + GAP) > rowWidth;
 
   const amount = (
-    <Text key="amount" variant="figure" accessibilityLiveRegion="polite" testID="fare-amount">
-      {t.fareAmount(fare)}
-    </Text>
+    // A `Num`, so that the figure never leaves its unit at the largest text.
+    <Num
+      key="amount"
+      value={fare}
+      unit="TND"
+      accessibilityLiveRegion="polite"
+      testID="fare-amount"
+    />
   );
   const decrease = (
     <StepButton
