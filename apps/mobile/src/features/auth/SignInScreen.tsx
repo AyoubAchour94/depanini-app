@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { authErrorMessage } from '@/auth/errors';
+import { isAppleSignInAvailable } from '@/auth/apple';
+import { passwordSignInErrorMessage } from '@/auth/errors';
 import { signIn } from '@/auth/firebase-auth';
+import { isGoogleSignInAvailable } from '@/auth/google';
 import { useSignIn } from '@/auth/useSignIn';
 import { useTranslation } from '@/i18n';
 import { Button } from '@/ui/Button';
@@ -23,7 +25,14 @@ export function SignInScreen() {
       bare
       title={t('auth:welcome', { appName: variant.appName })}
       subtitle={t('auth:signInSubtitle')}
-      error={submit.error ? authErrorMessage(submit.error) : undefined}
+      error={
+        submit.error
+          ? passwordSignInErrorMessage(submit.error, {
+              apple: isAppleSignInAvailable(),
+              google: isGoogleSignInAvailable(),
+            })
+          : undefined
+      }
       action={
         <>
           <Button

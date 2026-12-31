@@ -43,6 +43,32 @@ export function authErrorMessage(error: unknown): string {
   return translate(`auth:errors.${messageKeys[authErrorCode(error)] ?? 'generic'}`);
 }
 
+/**
+ * {@link authErrorMessage} for a password sign-in. A wrong email or password also gets the other
+ * ways in: signing in with Google or Apple can remove an account's password. The text depends only on
+ * which buttons this device shows (`offered`), never on the email, so it reveals nothing about it.
+ */
+export function passwordSignInErrorMessage(
+  error: unknown,
+  offered: Record<ProviderName, boolean>,
+): string {
+  const message = authErrorMessage(error);
+  if (messageKeys[authErrorCode(error)] !== 'invalidCredential') return message;
+  const forgot = translate('auth:forgotPassword');
+  let hint: string;
+  if (offered.google && offered.apple) {
+    // Without both buttons' labels, or the form is pushed off a small phone with large text.
+    hint = translate('auth:errors.hintBothProviders', { forgot });
+  } else if (offered.google || offered.apple) {
+    const provider = offered.apple ? 'Apple' : 'Google';
+    const button = translate(`auth:continueWith${provider}`);
+    hint = translate('auth:errors.hintOneProvider', { provider, button, forgot });
+  } else {
+    hint = translate('auth:errors.hintNoProvider', { forgot });
+  }
+  return `${message} ${hint}`;
+}
+
 /** {@link authErrorMessage} for a provider's sign-in, where no email or password was typed. */
 export function providerErrorMessage(provider: ProviderName, error: unknown): string {
   const code = authErrorCode(error);
