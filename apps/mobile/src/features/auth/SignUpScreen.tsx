@@ -37,13 +37,8 @@ export function SignUpScreen() {
           <Button kind="link" title={t('auth:haveAccountLink')} onPress={() => router.back()} />
         </>
       }
-      error={
-        mismatch
-          ? t('auth:passwordMismatch')
-          : submit.error
-            ? authErrorMessage(submit.error)
-            : undefined
-      }
+      error={submit.error ? authErrorMessage(submit.error) : undefined}
+      typingError={mismatch ? t('auth:passwordMismatch') : undefined}
     >
       <TextField
         label={t('auth:email')}

@@ -52,12 +52,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: HEIGHT,
+    // A minimum: a long or enlarged title takes more lines and the button grows.
+    minHeight: HEIGHT,
+    // Keeps the logo off the edge when the title fills the button.
+    paddingStart: 8,
     // Apple's minimum free space after the title.
     paddingEnd: '8%',
     overflow: 'hidden',
   },
   // The logo file has its own white space; some of it overlaps so that Arabic fits a small phone.
   logo: { width: HEIGHT, height: HEIGHT, marginStart: -16, marginEnd: -12 },
-  title: { fontFamily: 'system-ui', fontSize: Math.round(HEIGHT * 0.43) },
+  title: {
+    flexShrink: 1,
+    // On the title: the logo is already as tall as the button.
+    marginVertical: 6,
+    textAlign: 'center',
+    fontFamily: 'system-ui',
+    fontSize: Math.round(HEIGHT * 0.43),
+  },
 });

@@ -10,21 +10,35 @@ export const scrollTo = (page: Page, edge: 'top' | 'end') =>
     }
   }, edge);
 
-/** Enlarges every text on the page; React Native Web sizes text in px, so zooming is not enough. */
-export const enlargeText = (page: Page, factor: number) =>
-  page.evaluate((by) => {
-    const texts = [...document.querySelectorAll<HTMLElement>('div, span, h1, h2, h3')].filter(
-      (el) => [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE),
-    );
-    const sizes = texts.map((el) => {
-      const style = getComputedStyle(el);
-      return [parseFloat(style.fontSize), parseFloat(style.lineHeight)] as const;
-    });
-    texts.forEach((el, i) => {
-      el.style.fontSize = `${sizes[i]![0] * by}px`;
-      el.style.lineHeight = `${sizes[i]![1] * by}px`;
-    });
-  }, factor);
+/**
+ * Enlarges every text on the page; React Native Web sizes text in px, so zooming is not enough.
+ * With `keep`, also what is drawn afterwards, such as an error that arrives: once per page load.
+ */
+export const enlargeText = (page: Page, factor: number, { keep = false } = {}) =>
+  page.evaluate(
+    ({ by, keep }) => {
+      const done = new WeakSet<Element>();
+      const enlarge = () => {
+        const texts = [...document.querySelectorAll<HTMLElement>('div, span, h1, h2, h3')].filter(
+          (el) =>
+            !done.has(el) && [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE),
+        );
+        const sizes = texts.map((el) => {
+          const style = getComputedStyle(el);
+          return [parseFloat(style.fontSize), parseFloat(style.lineHeight)] as const;
+        });
+        texts.forEach((el, i) => {
+          done.add(el);
+          el.style.fontSize = `${sizes[i]![0] * by}px`;
+          el.style.lineHeight = `${sizes[i]![1] * by}px`;
+        });
+      };
+      enlarge();
+      if (keep)
+        new MutationObserver(enlarge).observe(document.body, { childList: true, subtree: true });
+    },
+    { by: factor, keep },
+  );
 
 /**
  * What is wrong with the layout of the screen in view, empty when nothing is:
