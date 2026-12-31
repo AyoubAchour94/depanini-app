@@ -221,7 +221,8 @@ Then point both sides at it (both lines are in the `.env.example` files):
 Remove those lines to use the real `depanini-dev` project.
 
 Only development bundles (`expo start`, `pnpm share`, development builds) use the emulator. A
-release build ignores the mobile variables, so setting one by mistake in EAS does nothing.
+release build ignores the mobile variables, so setting one by mistake in EAS does nothing. The same
+goes for the admin app: only its dev server uses `VITE_AUTH_EMULATOR_URL`, a build leaves it out.
 
 ### End-to-end flow check
 
@@ -341,7 +342,8 @@ window: a new and a returning user, a password account with the same email, a
 closed, blocked or offline window, and the button in every language and theme.
 `e2e/web/apple-sign-in.spec.ts` does the same for Apple, with a "Hide My Email" address, and
 checks that closing the window or using another Apple Account deletes nothing, also for an account
-that has a password too, and deletes one where Apple isn't available. Both specs check that a
+that has a password too, and deletes one where Apple isn't available (an account with only Apple
+is asked to confirm a second time there). Both specs check that a
 refused account leaves no Firebase user behind.
 
 It assumes a running stack: Postgres, the Auth emulator, the API, and Expo web

@@ -21,6 +21,8 @@ import {
 } from './providerWindow';
 
 const PASSWORD = 'Passw0rd!e2e';
+const SAFARI =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15';
 const run = Date.now().toString(36);
 
 const openGoogle = (page: Page, name = 'Continue with Google') => openProvider(page, name);
@@ -112,6 +114,51 @@ test('deleting with a closed window or another Google account deletes nothing', 
     await deleteAccount(page, email);
     expect(deletions).toHaveLength(1);
     expect(await userExists(email)).toBe(false);
+  } finally {
+    await context.close();
+  }
+});
+
+// Safari may block a window that opens after the click is over. This is Chromium with Safari's name,
+// which makes Firebase take its Safari path (it loads its hidden frame first); it can't show what
+// Safari itself blocks.
+test('as Safari, the window that confirms a deletion is prepared before the click', async ({
+  browser,
+}) => {
+  const email = `e2e-google-safari-${run}@example.com`;
+  const { context, page } = await openSignIn(browser, SAFARI);
+  try {
+    await useNewAccount(await openGoogle(page), email);
+    await field(page, 'Phone').fill(PROFILE.phone);
+    await button(page, 'Continue').click();
+    await button(page, 'Account').click();
+    const frames = page.locator('iframe[src*="/emulator/auth/iframe"]');
+    const before = await frames.count();
+    await button(page, 'Delete account').click();
+    await expect(button(page, 'Delete my account')).toBeEnabled();
+    await expect(frames, 'the frame loads before the click').toHaveCount(before + 1);
+    await page.waitForLoadState('networkidle');
+
+    await page.evaluate(() => {
+      const open = window.open;
+      let clicking = false;
+      document.addEventListener(
+        'click',
+        () => {
+          clicking = true;
+          setTimeout(() => (clicking = false));
+        },
+        true,
+      );
+      window.open = (...args) => {
+        document.title = clicking ? 'within the click' : 'after the click';
+        return open.apply(window, args);
+      };
+    });
+    const popup = await openGoogle(page, 'Delete my account');
+    await expect(page).toHaveTitle('within the click');
+    await chooseAccount(popup, email);
+    await expect(button(page, 'Continue with Google')).toBeVisible();
   } finally {
     await context.close();
   }
