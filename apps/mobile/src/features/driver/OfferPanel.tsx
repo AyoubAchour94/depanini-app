@@ -8,18 +8,15 @@ import { useSendOffer, useWithdrawOffer } from '@/api/driver';
 import { formatRemaining, useCountdown } from '@/features/request/countdown';
 import { clampFare } from '@/features/request/fare';
 import { useTheme } from '@/theme/theme';
-import { BUTTON_SIDES, Button } from '@/ui/Button';
+import { Button } from '@/ui/Button';
 import { Chip } from '@/ui/Chip';
 import { FareStepper } from '@/ui/FareStepper';
 import { Text } from '@/ui/Text';
-import { WidestWord } from '@/ui/WidestWord';
 
 import { useDriverStrings } from './strings';
 
 /** How far above the customer's fare the counter-offer chips go, in dinars. */
 const COUNTER_STEPS = [5, 10, 15] as const;
-/** Web reports a measured width in whole pixels, which can be a fraction short. */
-const ROUNDING = 1;
 
 interface OfferPanelProps {
   /** The request, while the nearby list still holds it. */
@@ -35,7 +32,7 @@ interface OfferPanelProps {
 /**
  * The offer the driver is putting together for a request: the fare (the
  * customer's, until a counter-offer is picked) and the send call. The panel
- * (chips) and the actions (pinned buttons) share it.
+ * (counter-offer) and the actions (pinned Accept) share it.
  */
 export function useOfferDraft(requestId: string, request: NearbyRequest | undefined) {
   const t = useDriverStrings();
@@ -62,8 +59,8 @@ export type OfferDraft = ReturnType<typeof useOfferDraft>;
 
 /**
  * What the driver can do about a request: make a counter-offer, or, once an
- * offer is sent, follow it and withdraw it. The Accept and Offer buttons are
- * `OfferActions`, which the screen pins at the bottom.
+ * offer is sent, follow it and withdraw it. The Accept button is `OfferActions`,
+ * which the screen pins at the bottom.
  */
 export function OfferPanel({ request, offer, onOfferElapsed, draft }: OfferPanelProps) {
   const t = useDriverStrings();
@@ -85,7 +82,10 @@ export function OfferPanel({ request, offer, onOfferElapsed, draft }: OfferPanel
   );
 }
 
-/** Accept at the customer's fare (the big action) or send the counter-offer (secondary). */
+/**
+ * Accept at the customer's fare, the one action pinned at the bottom: alone there,
+ * it stays put whatever is picked above. A counter-offer is sent from `OfferPanel`.
+ */
 export function OfferActions({
   request,
   offer,
@@ -96,37 +96,15 @@ export function OfferActions({
   draft: OfferDraft;
 }) {
   const t = useDriverStrings();
-  // The width of each title on one line: where the two don't fit side by side, they
-  // take a row each, so that neither is split unless it is wider than the row itself.
-  const [offerWidth, setOfferWidth] = useState(0);
-  const [acceptWidth, setAcceptWidth] = useState(0);
   if (!request || offer?.status === 'pending') return null;
-  const { fare, send } = draft;
-  const offerTitle = t.offerFor(fare);
-  const acceptTitle = t.accept(request.proposedFare);
+  const { send } = draft;
   return (
-    <View style={styles.actions}>
-      <WidestWord words={[offerTitle]} variant="buttonBig" onWidth={setOfferWidth} />
-      <WidestWord words={[acceptTitle]} variant="buttonBig" onWidth={setAcceptWidth} />
-      <View style={[styles.secondary, { flexBasis: offerWidth + ROUNDING + BUTTON_SIDES }]}>
-        <Button
-          kind="secondary"
-          size="big"
-          title={offerTitle}
-          loading={send.isPending}
-          disabled={fare === request.proposedFare}
-          onPress={() => send.mutate(fare)}
-        />
-      </View>
-      <View style={[styles.primary, { flexBasis: acceptWidth + ROUNDING + BUTTON_SIDES }]}>
-        <Button
-          size="big"
-          title={acceptTitle}
-          loading={send.isPending}
-          onPress={() => send.mutate(request.proposedFare)}
-        />
-      </View>
-    </View>
+    <Button
+      size="big"
+      title={t.accept(request.proposedFare)}
+      loading={send.isPending}
+      onPress={() => send.mutate(request.proposedFare)}
+    />
   );
 }
 
@@ -166,11 +144,14 @@ function PendingOffer({ offer, onElapsed }: { offer: Offer; onElapsed: () => voi
   );
 }
 
-/** Chips a few dinars above the customer's fare, and a stepper for any other amount. */
+/**
+ * Chips a few dinars above the customer's fare, the button that sends the picked
+ * amount, and a stepper for any other one.
+ */
 function CounterOffer({ request, draft }: { request: NearbyRequest; draft: OfferDraft }) {
   const t = useDriverStrings();
   const { proposedFare, minFare, maxFare } = request;
-  const { fare, setCounter, failure } = draft;
+  const { fare, setCounter, send, failure } = draft;
   const options = [
     ...new Set(COUNTER_STEPS.map((step) => clampFare(proposedFare + step, minFare, maxFare))),
   ].filter((amount) => amount > proposedFare);
@@ -196,6 +177,15 @@ function CounterOffer({ request, draft }: { request: NearbyRequest; draft: Offer
           />
         ))}
       </View>
+      {/* Always there: one that appeared once an amount was picked would push the stepper
+          from under the finger. */}
+      <Button
+        kind="secondary"
+        title={t.offerFor(fare)}
+        loading={send.isPending}
+        disabled={fare === proposedFare}
+        onPress={() => send.mutate(fare)}
+      />
       <Text variant="caption" tone="muted">
         {t.otherAmount}
       </Text>
@@ -208,8 +198,4 @@ const styles = StyleSheet.create({
   stack: { gap: 10 },
   card: { borderRadius: 14, padding: 16, gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  // Not a minimum width, which would win over the maximum and push a long title off screen.
-  secondary: { flexGrow: 1, flexShrink: 1, maxWidth: '100%' },
-  primary: { flexGrow: 2, flexShrink: 1, maxWidth: '100%' },
 });

@@ -1,7 +1,7 @@
 import { DRIVER_NOT_APPROVED, RATE_LIMITED } from '@depanini/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
-import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen, within } from 'expo-router/testing-library';
 import { Alert, Linking } from 'react-native';
 
 import { DriverHome } from './DriverHome';
@@ -210,6 +210,33 @@ describe('sending an offer', () => {
     expect(screen.getByRole('button', { name: 'Offer 65' })).toBeEnabled();
     await press('Offer 65');
     expect(api.calls(`POST /tow-requests/${REQUEST_ID}/offers`)[0]?.body).toEqual({ fare: 65 });
+  });
+
+  it('pins only Accept, with the counter-offer and its button above the route', async () => {
+    mockApi();
+    await renderApp('/job-offer/' + REQUEST_ID);
+    await flush();
+
+    // Nothing shares the footer with Accept, so nothing picked there can move it.
+    const footer = () => within(screen.getByTestId('map-sheet-footer'));
+    const pinned = () =>
+      footer()
+        .getAllByRole('button')
+        .map((button) => button.props.accessibilityState);
+    expect(footer().getByRole('button', { name: 'Accept 60 TND' })).toBeOnTheScreen();
+    expect(pinned()).toHaveLength(1);
+    await act(async () =>
+      fireEvent.press(screen.getByRole('radio', { name: 'Counter-offer 65 TND' })),
+    );
+    expect(pinned()).toHaveLength(1);
+
+    // Read in this order: the amounts, the button that sends one, any other amount, the route.
+    const content = within(screen.getByTestId('map-sheet-content'));
+    expect(
+      content
+        .getAllByText(/^(Or counter-offer|Offer 65|Other amount|Pickup)$/)
+        .map((text) => text.props.children),
+    ).toEqual(['Or counter-offer', 'Offer 65', 'Other amount', 'Pickup']);
   });
 
   it('says the request is gone on 409', async () => {

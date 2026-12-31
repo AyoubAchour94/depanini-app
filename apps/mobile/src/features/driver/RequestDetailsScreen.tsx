@@ -23,7 +23,10 @@ import { useDriverStrings } from './strings';
 
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-/** Snap points of the sheet: the route, the chips, the stepper and the buttons fit at the first. */
+/**
+ * Snap points of the sheet. At the first, a phone of 640px shows the fare, the
+ * counter-offer amounts, their button and Accept; the route is a drag away.
+ */
 const DETAIL_SNAPS = [610, 'full'] as const;
 
 /**
@@ -129,6 +132,7 @@ export function RequestDetailsScreen({ id }: { id: string }) {
               <Text variant="caption" tone="muted">
                 {t.fareRange(request.minFare, request.maxFare)}
               </Text>
+              {offerPanel}
               <View style={[styles.route, { borderColor: theme.color.line }]}>
                 <Place
                   label={t.pickupLabel}
@@ -143,7 +147,6 @@ export function RequestDetailsScreen({ id }: { id: string }) {
                 />
               </View>
               {request.note ? <Text tone="muted">{request.note}</Text> : null}
-              {offerPanel}
             </View>
           ),
           footer: <OfferActions request={request} offer={offer} draft={draft} />,
