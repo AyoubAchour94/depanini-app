@@ -220,7 +220,7 @@ describe('root navigation', () => {
     await fireEvent.changeText(screen.getByLabelText('Password'), 'wrong');
     await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
 
-    expect(await screen.findByText('Email or password is incorrect.')).toBeOnTheScreen();
+    expect(await screen.findByText(/^Email or password is incorrect\./)).toBeOnTheScreen();
   });
 
   it('sends a customer without a profile to onboarding, then to the app once saved', async () => {

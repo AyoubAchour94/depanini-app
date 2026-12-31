@@ -61,6 +61,37 @@ describe.each([
   });
 });
 
+describe('a failed password sign-in', () => {
+  async function failPasswordSignIn() {
+    jest
+      .mocked(signIn)
+      .mockRejectedValueOnce(Object.assign(new Error(), { code: 'auth/invalid-credential' }));
+    await renderScreen(<SignInScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'a@example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'secret1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    return screen.findByRole('alert');
+  }
+
+  it('names Google only when only Google has a button', async () => {
+    const alert = await failPasswordSignIn();
+    expect(alert).toHaveTextContent(/Tap “Continue with Google” or “Forgot password\?”/);
+    expect(alert).not.toHaveTextContent(/Apple/);
+  });
+
+  it('names Apple too where its button shows', async () => {
+    jest.mocked(isAppleSignInAvailable).mockReturnValue(true);
+    expect(await failPasswordSignIn()).toHaveTextContent(/Used Google or Apple before\?/);
+  });
+
+  it('names no provider where none has a button', async () => {
+    jest.mocked(isGoogleSignInAvailable).mockReturnValue(false);
+    const alert = await failPasswordSignIn();
+    expect(alert).toHaveTextContent(/tap “Forgot password\?”/);
+    expect(alert).not.toHaveTextContent(/Google|Apple/);
+  });
+});
+
 describe('Google sign-in outcomes', () => {
   it('says nothing when the user cancels, and can be tried again', async () => {
     jest.mocked(signInWithGoogle).mockResolvedValueOnce('cancelled');
