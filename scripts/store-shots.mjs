@@ -5,14 +5,15 @@
 // It starts the Auth emulator and the two Expo web apps on their own ports, runs
 // e2e/web/store-screenshots.spec.ts once per language and size, drops the alpha
 // channel, compresses without loss, checks the result, draws contact sheets and
-// stops what it started. No API and no database: the browser answers the API.
+// stops what it started. It also draws the Play feature graphics (drafts) from the
+// Android pictures. No API and no database: the browser answers the API.
 //
 // Needs EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN (a public `pk.` token) in the
 // environment. The token stays in this process and the test browser: the apps
 // are started with a placeholder.
 //
-//   --out <dir>      default docs/store/screenshots
-//   --sheets <dir>   also writes contact sheets there
+//   --out <dir>      default docs/store/screenshots (git-ignored)
+//   --sheets <dir>   contact sheets; a full run writes them to docs/store/contact-sheets
 //   --lang fr        --app user|driver        --device iphone-medium
 //   --stub-map       a plain background instead of Mapbox (while working on the screens)
 
@@ -24,6 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { drawBanners } from './store-shots/banner.mjs';
 import { checkPictures, targets } from './store-shots/check.mjs';
 import { optimisePng } from './store-shots/png.mjs';
 import { contactSheets } from './store-shots/sheets.mjs';
@@ -242,9 +244,20 @@ async function main() {
   stopAll();
 
   const made = { apps: options.app, locales: options.lang, devices: devices.map((d) => d.id) };
+  // The feature graphic shows a real screen, taken from the Android pictures.
+  made.banners = made.devices.includes('android-phone');
+  if (made.banners) await drawBanners(out, made);
   const problems = checkPictures(out, made);
   if (problems.length) fail(problems.join('\n'));
-  if (options.sheets) await contactSheets(out, path.resolve(options.sheets), made);
+  const full =
+    !options['stub-map'] &&
+    made.banners &&
+    made.devices.length === targets.devices.length &&
+    made.apps.length === Object.keys(targets.screens).length &&
+    made.locales.length === targets.locales.length;
+  const sheets =
+    options.sheets ?? (full ? path.join(root, 'docs/store/contact-sheets') : undefined);
+  if (sheets) await contactSheets(out, path.resolve(sheets), made);
   let bytes = 0;
   for (const file of fs.readdirSync(out, { recursive: true })) {
     if (file.endsWith('.png')) bytes += fs.statSync(path.join(out, file)).size;

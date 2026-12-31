@@ -32,6 +32,7 @@
       "scale": 3
     }
   ],
+  "featureGraphic": { "file": "feature-graphic-DRAFT.png", "width": 1024, "height": 500 },
   "screens": {
     "user": ["01-pickup", "02-fare", "03-offers", "04-tracking", "05-rating", "06-receipt"],
     "driver": ["01-nearby", "02-offer", "03-job", "04-earnings"]

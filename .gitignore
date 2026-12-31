@@ -53,3 +53,6 @@ test-results-admin/
 # Firebase CLI local state
 .firebase/
 firebase-debug.log
+
+# Store pictures (pnpm store:shots): too large for the repo
+docs/store/screenshots/

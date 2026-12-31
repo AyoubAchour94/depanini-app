@@ -60,24 +60,28 @@ test('the sizes obey the limits of their store', () => {
   }
 });
 
+/** Only the header is read for the size and the format. */
+function writeHeader(file, { width, height }) {
+  const header = Buffer.alloc(33);
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(header);
+  header.writeUInt32BE(13, 8);
+  header.write('IHDR', 12);
+  header.writeUInt32BE(width, 16);
+  header.writeUInt32BE(height, 20);
+  header.set([8, 2], 24);
+  fs.writeFileSync(file, header);
+}
+
 function writeSet(dir, change = () => {}) {
   for (const [app, names] of Object.entries(targets.screens)) {
     for (const locale of targets.locales) {
       for (const device of targets.devices) {
         const folder = path.join(dir, app, locale, device.id);
         fs.mkdirSync(folder, { recursive: true });
-        for (const name of names) {
-          // Only the header is read for the size and the format.
-          const header = Buffer.alloc(33);
-          Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(header);
-          header.writeUInt32BE(13, 8);
-          header.write('IHDR', 12);
-          header.writeUInt32BE(device.width, 16);
-          header.writeUInt32BE(device.height, 20);
-          header.set([8, 2], 24);
-          fs.writeFileSync(path.join(folder, `${name}.png`), header);
-        }
+        for (const name of names) writeHeader(path.join(folder, `${name}.png`), device);
       }
+      const banner = path.join(dir, app, locale, targets.featureGraphic.file);
+      writeHeader(banner, targets.featureGraphic);
     }
   }
   change(dir);
@@ -122,8 +126,16 @@ test('a missing, extra, wrong-sized, see-through or heavy picture is reported', 
   });
 });
 
-const committed = new URL('../docs/store/screenshots/', import.meta.url);
-
-test('the committed pictures fit both stores', { skip: !fs.existsSync(committed) }, () => {
-  assert.deepEqual(checkPictures(committed), []);
+test('a feature graphic of the wrong size or missing is reported', () => {
+  inTempDir((dir) => {
+    writeSet(dir, () => {
+      const { file } = targets.featureGraphic;
+      writeHeader(path.join(dir, 'user', 'fr', file), { width: 1024, height: 512 });
+      fs.rmSync(path.join(dir, 'driver', 'ar', file));
+    });
+    const problems = checkPictures(dir).join('\n');
+    assert.match(problems, /user\/fr\/feature-graphic-DRAFT.png is 1024x512/);
+    assert.match(problems, /driver\/ar\/feature-graphic-DRAFT.png is missing/);
+    assert.equal(checkPictures(dir, { banners: false }).length, 0);
+  });
 });

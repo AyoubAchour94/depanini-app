@@ -8,9 +8,28 @@ import { pngHeader } from './png.mjs';
 
 export const targets = JSON.parse(fs.readFileSync(new URL('./targets.json', import.meta.url)));
 
+/** What is wrong with one picture that must be `width` x `height`. */
+function checkPicture(file, label, { width, height }) {
+  if (!fs.existsSync(file)) return [`${label} is missing`];
+  const data = fs.readFileSync(file);
+  const header = pngHeader(data);
+  const problems = [];
+  if (header.width !== width || header.height !== height) {
+    problems.push(`${label} is ${header.width}x${header.height}, not ${width}x${height}`);
+  }
+  if (header.depth !== 8 || header.colorType !== 2) {
+    problems.push(`${label} must be a 24-bit PNG without alpha`);
+  }
+  if (data.length > targets.maxBytes) {
+    problems.push(`${label} is ${data.length} bytes, over the limit of ${targets.maxBytes}`);
+  }
+  return problems;
+}
+
 /**
- * The problems of the pictures under `root` (`<app>/<locale>/<device>/NN-name.png`),
- * an empty list when they are fine. `only` narrows it to what one run made.
+ * The problems of the pictures under `root` (`<app>/<locale>/<device>/NN-name.png`,
+ * and the Play feature graphic in `<app>/<locale>/`), an empty list when they are
+ * fine. `only` narrows it to what one run made.
  */
 export function checkPictures(root, only = {}) {
   const base = root instanceof URL ? fileURLToPath(root) : root;
@@ -28,26 +47,18 @@ export function checkPictures(root, only = {}) {
           problems.push(`${label}/${file} is not expected`);
         }
         for (const file of expected) {
-          if (!present.includes(file)) {
-            problems.push(`${label}/${file} is missing`);
-            continue;
-          }
-          const data = fs.readFileSync(path.join(folder, file));
-          const { width, height, depth, colorType } = pngHeader(data);
-          if (width !== device.width || height !== device.height) {
-            problems.push(
-              `${label}/${file} is ${width}x${height}, not ${device.width}x${device.height}`,
-            );
-          }
-          if (depth !== 8 || colorType !== 2) {
-            problems.push(`${label}/${file} must be a 24-bit PNG without alpha`);
-          }
-          if (data.length > targets.maxBytes) {
-            problems.push(
-              `${label}/${file} is ${data.length} bytes, over the limit of ${targets.maxBytes}`,
-            );
-          }
+          problems.push(...checkPicture(path.join(folder, file), `${label}/${file}`, device));
         }
+      }
+      if (only.banners ?? true) {
+        const { file } = targets.featureGraphic;
+        problems.push(
+          ...checkPicture(
+            path.join(base, app, locale, file),
+            `${app}/${locale}/${file}`,
+            targets.featureGraphic,
+          ),
+        );
       }
     }
   }

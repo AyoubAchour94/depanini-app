@@ -12,7 +12,21 @@ import {
 import { SHOT_LOCALE } from '../shotLocale';
 
 /** When the pictures pretend to be taken: a weekday morning, so no timestamp reads as 3 a.m. */
-export const SHOT_TIME = '2026-12-16T10:40:00+01:00';
+export const SHOT_TIME = '2026-12-16T10:35:00+01:00';
+
+/**
+ * The one trip's timeline, the same on every screen of both apps: the truck is
+ * three minutes from the pickup, and the tow takes half an hour.
+ */
+const story = (time: string) => new Date(`2026-12-16T${time}:00+01:00`).toISOString();
+const TIMES = {
+  createdAt: story('10:34'),
+  assignedAt: story('10:36'),
+  enRouteAt: story('10:37'),
+  arrivedAt: story('10:40'),
+  towingAt: story('10:46'),
+  completedAt: story('11:16'),
+};
 
 const arabic = SHOT_LOCALE === 'ar';
 const text = <T>(fr: T, ar: T) => (arabic ? ar : fr);
@@ -73,41 +87,37 @@ export function scenario(now: () => number) {
     distanceM: DISTANCE_M,
     suggestedFare: SUGGESTED,
     proposedFare: FARE,
-    createdAt: at(-2),
+    createdAt: TIMES.createdAt,
   });
   const open = () => ({ ...request(), status: 'open', expiresAt: at(13) });
-  const enRoute = () => ({
+  const assigned = () => ({
     ...request(),
     status: 'assigned',
     expiresAt: at(12),
     agreedFare: FARE,
-    assignedAt: at(-4),
-    enRouteAt: at(-3),
+    assignedAt: TIMES.assignedAt,
+    enRouteAt: TIMES.enRouteAt,
+  });
+  const enRoute = () => ({
+    ...assigned(),
     tripStage: 'en_route',
     driver: DRIVER_CARD,
     driverLocation: { ...TRUCK, updatedAt: at(0) },
     etaMin: ETA_MIN,
   });
-  const stageTimes = () => ({
-    assignedAt: at(-48),
-    enRouteAt: at(-46),
-    arrivedAt: at(-39),
-    towingAt: at(-31),
-    completedAt: at(-2),
-  });
+  const { createdAt: _created, ...stageTimes } = TIMES;
   const completed = () => ({
     ...request(),
-    ...stageTimes(),
-    createdAt: at(-52),
+    ...stageTimes,
     status: 'completed',
-    expiresAt: at(-37),
+    expiresAt: at(-1),
     agreedFare: FARE,
     driver: { ...DRIVER_CARD, phone: null },
     payment: { status: 'customer_confirmed', amountTnd: FARE, receiptNo: RECEIPT_NO },
   });
   const receipt = () => ({
     receiptNo: RECEIPT_NO,
-    ...stageTimes(),
+    ...stageTimes,
     pickup: PICKUP,
     dropoff: DROPOFF,
     distanceM: DISTANCE_M,
@@ -203,18 +213,10 @@ export function scenario(now: () => number) {
 
   // Towing: the vehicle is loaded, so the sheet has no "why are you cancelling?" part.
   const job = () => ({
-    ...enRoute(),
-    ...stageTimes(),
-    completedAt: undefined,
-    createdAt: at(-52),
-    assignedAt: at(-27),
-    enRouteAt: at(-25),
-    arrivedAt: at(-18),
-    towingAt: at(-10),
+    ...assigned(),
+    arrivedAt: TIMES.arrivedAt,
+    towingAt: TIMES.towingAt,
     tripStage: 'towing',
-    driver: undefined,
-    driverLocation: undefined,
-    etaMin: undefined,
     customer: { fullName: NAMES.customer, phone: PHONE },
   });
 
