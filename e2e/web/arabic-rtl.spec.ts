@@ -84,6 +84,15 @@ test('signs in and shows the home map in Arabic, right to left', async ({ page }
   for (const name of ['شروط الاستخدام', 'سياسة الخصوصية']) {
     await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
   }
+  // The link asks for the Arabic page. The pages may not be published, so nothing is loaded.
+  await page.evaluate(() => {
+    window.open = (url) => {
+      document.body.dataset.opened = String(url);
+      return null;
+    };
+  });
+  await page.getByRole('link', { name: 'شروط الاستخدام', exact: true }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-opened', /\/legal\/terms-ar\/$/);
 
   // The email field's label sits at the right edge of the form, as Arabic reads.
   const emailField = field(page, 'البريد الإلكتروني');
