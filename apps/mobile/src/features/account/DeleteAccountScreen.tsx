@@ -121,6 +121,7 @@ export function DeleteAccountScreen() {
       title={t('account:delete.title')}
       subtitle={t('account:delete.subtitle')}
       error={remove.isError ? deleteErrorMessage(remove.error) : undefined}
+      attempt={remove.submittedAt}
       action={
         <>
           <Button
