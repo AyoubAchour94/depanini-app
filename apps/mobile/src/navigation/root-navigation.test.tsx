@@ -39,7 +39,7 @@ jest.mock('@/auth/firebase-auth', () => ({
     };
     return () => {};
   }),
-  currentUid: () => mockUid,
+  currentUid: jest.fn(() => mockUid),
   signIn: jest.fn(async () => {}),
   signUp: jest.fn(async () => {}),
   sendPasswordReset: jest.fn(async () => {}),
@@ -800,6 +800,7 @@ describe('root navigation', () => {
         jest.mocked(firebaseAuth.signOut).mockClear();
         jest.mocked(reportError).mockClear();
       });
+      afterEach(() => onlineManager.setOnline(true));
 
       it.each([
         ['password', () => firebaseAuth.reauthenticate],
@@ -859,19 +860,83 @@ describe('root navigation', () => {
         expect(firebaseAuth.signOut).not.toHaveBeenCalled();
       });
 
-      it('asks nothing of a later account when it was pressed offline', async () => {
-        await openDeleteAccount({ confirmWith: ['google'] });
+      it('asks at once and fails with a message when it is pressed offline', async () => {
+        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        await openDeleteAccount({ confirmWith: [] });
         await act(async () => onlineManager.setOnline(false));
-        try {
-          await fireEvent.press(button());
-          await emitSession(other);
-        } finally {
-          await act(async () => onlineManager.setOnline(true));
-        }
-        expect(await screen.findByText('Home')).toBeOnTheScreen();
+        await fireEvent.press(button());
+        expect(alert).toHaveBeenCalledTimes(1);
 
-        expect(firebaseAuth.reauthenticateWithGoogle).not.toHaveBeenCalled();
+        jest.mocked(fetch).mockRejectedValueOnce(new TypeError('Network request failed'));
+        const [, , answers] = alert.mock.calls[0]!;
+        await act(async () =>
+          answers!.find(({ text }) => text === 'Delete my account')!.onPress!(),
+        );
+        expect(await screen.findByRole('alert')).toBeOnTheScreen();
+
+        await act(async () => onlineManager.setOnline(true));
+        expect(alert).toHaveBeenCalledTimes(1);
+        expect(requestsWith('DELETE')).toHaveLength(1);
+      });
+
+      it('fails with a message when the connection is lost after confirming', async () => {
+        jest.mocked(firebaseAuth.reauthenticateWithGoogle).mockImplementationOnce(async () => {
+          onlineManager.setOnline(false);
+          return 'done';
+        });
+        await openDeleteAccount({ confirmWith: ['google'] });
+        jest.mocked(fetch).mockRejectedValueOnce(new TypeError('Network request failed'));
+        await fireEvent.press(button());
+        expect(await screen.findByRole('alert')).toBeOnTheScreen();
+      });
+
+      it('does not go on to Apple when they left while the password was checked', async () => {
+        const password = hold(jest.mocked(firebaseAuth.reauthenticate));
+        await openDeleteAccount({ confirmWith: ['password', 'apple'] });
+        await fireEvent.changeText(screen.getByLabelText('Password'), 'secret1');
+        await fireEvent.press(button());
+        await fireEvent.press(screen.getByRole('button', { name: 'Keep my account' }));
+        expect(await screen.findByText('Home')).toBeOnTheScreen();
+        await act(async () => password.finish());
+
+        expect(firebaseAuth.reauthenticateWithApple).not.toHaveBeenCalled();
         expect(requestsWith('DELETE')).toHaveLength(0);
+      });
+
+      describe('when Firebase has another account before the screen hears of it', () => {
+        it('asks nothing', async () => {
+          const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+          await openDeleteAccount({ confirmWith: [] });
+          mockUid = 'u2';
+          await fireEvent.press(button());
+          expect(alert).not.toHaveBeenCalled();
+        });
+
+        it('deletes nothing after the confirmation', async () => {
+          jest.mocked(firebaseAuth.reauthenticateWithGoogle).mockImplementationOnce(async () => {
+            mockUid = 'u2';
+            return 'done';
+          });
+          await openDeleteAccount({ confirmWith: ['google'] });
+          await fireEvent.press(button());
+          await waitFor(() => expect(button()).toBeEnabled());
+          expect(requestsWith('DELETE')).toHaveLength(0);
+        });
+
+        it('deletes nothing when that happens just before the request', async () => {
+          jest.mocked(firebaseAuth.reauthenticateWithGoogle).mockImplementationOnce(async () => {
+            // Still the same account at the last check of the screen, another one right after.
+            jest.mocked(firebaseAuth.currentUid).mockImplementationOnce(() => {
+              mockUid = 'u2';
+              return 'u1';
+            });
+            return 'done';
+          });
+          await openDeleteAccount({ confirmWith: ['google'] });
+          await fireEvent.press(button());
+          await waitFor(() => expect(button()).toBeEnabled());
+          expect(requestsWith('DELETE')).toHaveLength(0);
+        });
       });
 
       it('can be used again on a new screen when a confirmation never ended', async () => {

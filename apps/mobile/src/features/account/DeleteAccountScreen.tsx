@@ -74,26 +74,30 @@ export function DeleteAccountScreen() {
   const deletion = useMutation({
     mutationKey: deletionKey(user?.uid),
     mutationFn: eraseAccount,
-    // Offline, fail with a message: it must not wait and then run long after the confirmation.
-    networkMode: 'always',
+    networkMode: 'always', // As for `remove` below.
   });
   // Also true for one started on an earlier screen.
   const deleting = useIsMutating({ mutationKey: deletionKey(user?.uid) }) > 0;
 
   const started = useRef(false);
   const remove = useMutation({
-    // The account comes with the press: while this waits, the screen can get another one.
+    // Offline, fail with a message: waiting would ask and delete long after the press.
+    networkMode: 'always',
+    // The account comes with the press: while this runs, the screen can get another one.
     mutationFn: async (account: AuthUser) => {
       const ways = account.confirmWith ?? ['password'];
-      if (currentUid() !== account.uid) return 'cancelled';
+      const stillWanted = () => !left.current && currentUid() === account.uid;
+      if (!stillWanted()) return 'cancelled';
       if (ways.length === 0 && !(await askAgain())) return 'cancelled';
       let appleCode: string | undefined;
       for (const confirmation of ways) {
+        if (!stillWanted()) return 'cancelled';
         const result = await confirm(confirmation, password);
         if (result.result === 'cancelled') return 'cancelled';
         appleCode ??= result.authorizationCode;
       }
-      if (left.current || currentUid() !== account.uid) return 'cancelled';
+      // Also right after "Are you sure?", which has no confirmations to go through.
+      if (!stillWanted()) return 'cancelled';
       return deletion.mutateAsync({ account, appleCode });
     },
     // Drop the deleted account's cached API data.
@@ -105,10 +109,9 @@ export function DeleteAccountScreen() {
     },
   });
 
-  /** Checks a ref and the cache, not the rendered state: a second press can come before the next render. */
+  /** Checks a ref, not the rendered state: a second press can come before the next render. */
   const start = () => {
     if (!user || started.current) return;
-    if (queryClient.isMutating({ mutationKey: deletionKey(user.uid) }) > 0) return;
     started.current = true;
     remove.mutate(user);
   };
