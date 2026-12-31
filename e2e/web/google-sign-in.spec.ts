@@ -15,6 +15,7 @@ import {
   openProvider,
   openSignIn,
   PROFILE,
+  resetPassword,
   useNewAccount,
   userExists,
   watchDeletions,
@@ -166,9 +167,17 @@ test('as Safari, the window that confirms a deletion is prepared before the clic
 
 // Firebase's default "one account per email": Google proves who owns the address, so it
 // takes over the account. Nothing is lost, but a password that was never tied to a
-// verified email stops working (until the user resets it).
-test('Google with the email of a password account opens that same account', async ({ browser }) => {
+// verified email stops working until the user resets it, and the failed sign-in says how (#205).
+// Checked against the Auth emulator only, not a real Firebase project.
+test('Google removes the password of a password account, which a reset gives back', async ({
+  browser,
+}) => {
   const email = `e2e-google-link-${run}@example.com`;
+  const newPassword = 'N3wPassw0rd!e2e';
+  // Both buttons show on web with the emulator.
+  const refused =
+    'Email or password is incorrect. Used Google or Apple before? Continue with it or tap ' +
+    '“Forgot password?”';
   const { body: user } = await emulator('signUp', {
     email,
     password: PASSWORD,
@@ -181,10 +190,36 @@ test('Google with the email of a password account opens that same account', asyn
   try {
     const popup = await openGoogle(page);
     expect(await accountId(page, () => useNewAccount(popup, email))).toBe(me.id);
-    await expect(button(page, 'Account')).toBeVisible();
-    expect((await emulator('signInWithPassword', { email, password: PASSWORD })).status).toBe(400);
     await button(page, 'Account').click();
-    await deleteAccount(page, email);
+    await button(page, 'Sign out').click();
+
+    const signIn = async (address: string, password: string) => {
+      await field(page, 'Email').fill(address);
+      await field(page, 'Password').fill(password);
+      await button(page, 'Sign in').click();
+    };
+    // An email without an account is told exactly the same.
+    await signIn(`e2e-nobody-${run}@example.com`, PASSWORD);
+    await expect(page.getByRole('alert')).toHaveText(refused);
+    await page.reload();
+    await signIn(email, PASSWORD);
+    await expect(page.getByRole('alert')).toHaveText(refused);
+
+    await button(page, 'Forgot password?').click();
+    await expect(page.getByText('Reset your password')).toBeVisible();
+    await field(page, 'Email').fill(email);
+    await button(page, 'Send reset link').click();
+    await expect(page.getByText('Check your email')).toBeVisible();
+    await resetPassword(email, newPassword);
+    await button(page, 'Back to sign in').click();
+
+    expect(await accountId(page, () => signIn(email, newPassword))).toBe(me.id);
+    await button(page, 'Account').click();
+    await button(page, 'Delete account').click();
+    await field(page, 'Password').fill(newPassword);
+    await button(page, 'Delete my account').click();
+    await expect(button(page, 'Continue with Google')).toBeVisible();
+    expect(await userExists(email)).toBe(false);
   } finally {
     await context.close();
   }

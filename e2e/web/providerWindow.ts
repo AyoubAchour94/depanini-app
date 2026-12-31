@@ -51,6 +51,18 @@ export async function userExists(email: string): Promise<boolean> {
   return Boolean(((await res.json()) as { users?: unknown[] }).users?.length);
 }
 
+/** Does what the link in the last reset email does: the emulator sends none, but keeps the link. */
+export async function resetPassword(email: string, newPassword: string) {
+  const res = await fetch(`${AUTH_EMULATOR}/emulator/v1/projects/depanini-dev/oobCodes`);
+  const { oobCodes } = (await res.json()) as {
+    oobCodes: { email: string; requestType: string; oobCode: string }[];
+  };
+  const sent = oobCodes.findLast((c) => c.email === email && c.requestType === 'PASSWORD_RESET');
+  expect(sent, `a reset email to ${email}`).toBeDefined();
+  const { status } = await emulator('resetPassword', { oobCode: sent!.oobCode, newPassword });
+  expect(status).toBe(200);
+}
+
 /** Counts the account deletions this page asks the API for. */
 export function watchDeletions(page: Page): string[] {
   const deletions: string[] = [];

@@ -338,7 +338,7 @@ only the two web apps and the Auth emulator, and `E2E_SHOTS_DIR` makes it write
 a screenshot of each screen.
 
 `e2e/web/google-sign-in.spec.ts` signs in through the emulator's own Google
-window: a new and a returning user, a password account with the same email, a
+window: a new and a returning user, a password account with the same email (up to resetting the password Google removed), a
 closed, blocked or offline window, and the button in every language and theme.
 `e2e/web/apple-sign-in.spec.ts` does the same for Apple, with a "Hide My Email" address, and
 checks that closing the window or using another Apple Account deletes nothing, also for an account
