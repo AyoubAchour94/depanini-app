@@ -48,7 +48,11 @@ describe('passwordSignInErrorMessage', () => {
       { google: true, apple: true },
       'Used Google or Apple before? Continue with it or tap “Forgot password?”',
     ],
-    ['no provider', { google: false, apple: false }, 'To set a new one, tap “Forgot password?”'],
+    [
+      'no provider',
+      { google: false, apple: false },
+      'To set a new password, tap “Forgot password?”',
+    ],
   ])('adds the way back in where %s is offered', (_name, offered, hint) => {
     expect(passwordSignInErrorMessage(wrong, offered)).toBe(`${base} ${hint}`);
   });
@@ -86,5 +90,31 @@ describe('passwordSignInErrorMessage', () => {
   ])('is translated to %s', async (language, message) => {
     await i18n.changeLanguage(language);
     expect(passwordSignInErrorMessage(wrong, { google: true, apple: false })).toBe(message);
+  });
+
+  it.each([
+    [
+      'fr',
+      'both providers',
+      true,
+      'Déjà utilisé Google ou Apple\u00a0? Connectez-vous avec ce compte ou touchez «\u00a0Mot de passe oublié\u00a0?\u00a0»',
+    ],
+    [
+      'fr',
+      'no provider',
+      false,
+      'Pour choisir un nouveau mot de passe, touchez «\u00a0Mot de passe oublié\u00a0?\u00a0»',
+    ],
+    [
+      'ar',
+      'both providers',
+      true,
+      'استعملت Google أو Apple من قبل؟ سجّل الدخول به أو اضغط «نسيت كلمة المرور؟»',
+    ],
+    ['ar', 'no provider', false, 'لاختيار كلمة مرور جديدة، اضغط «نسيت كلمة المرور؟»'],
+  ])('words the %s hint for %s', async (language, _offered, both, hint) => {
+    await i18n.changeLanguage(language);
+    const message = passwordSignInErrorMessage(wrong, { google: both, apple: both });
+    expect(message).toBe(`${authErrorMessage(wrong)} ${hint}`);
   });
 });
