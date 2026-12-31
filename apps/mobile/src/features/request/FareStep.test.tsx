@@ -6,8 +6,8 @@ import { registerForPush } from '@/push';
 
 import { FareStep } from './FareStep';
 import { RequestFlowProvider } from './RequestFlowContext';
-import { createTestQueryClient } from '@/test/queryClient';
 import { pressSettled } from '@/test/pressSettled';
+import { createTestQueryClient } from '@/test/queryClient';
 import { SETTLE_MS } from '@/ui/useSettledPress';
 
 jest.mock('@/push', () => ({ registerForPush: jest.fn(async () => {}) }));

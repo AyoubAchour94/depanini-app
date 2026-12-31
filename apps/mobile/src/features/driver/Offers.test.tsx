@@ -7,8 +7,8 @@ import { Alert, Linking } from 'react-native';
 import { DriverHome } from './DriverHome';
 import { JobScreen } from './JobScreen';
 import { RequestDetailsScreen } from './RequestDetailsScreen';
-import { createTestQueryClient } from '@/test/queryClient';
 import { pressSettled } from '@/test/pressSettled';
+import { createTestQueryClient } from '@/test/queryClient';
 import { SETTLE_MS } from '@/ui/useSettledPress';
 
 jest.mock('expo-location', () => ({

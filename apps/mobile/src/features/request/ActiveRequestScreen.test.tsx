@@ -5,9 +5,9 @@ import { Alert, Linking, Text } from 'react-native';
 
 import { ActiveRequestScreen } from './ActiveRequestScreen';
 import { RequestFlowProvider, useRequestFlow } from './RequestFlowContext';
+import { pressSettled } from '@/test/pressSettled';
 import { createTestQueryClient } from '@/test/queryClient';
 import { keepTogether } from '@/ui/lineBreaks';
-import { pressSettled } from '@/test/pressSettled';
 import { SETTLE_MS } from '@/ui/useSettledPress';
 
 jest.mock('@/firebase/firebase', () => ({ getCurrentIdToken: async () => 'id-token' }));

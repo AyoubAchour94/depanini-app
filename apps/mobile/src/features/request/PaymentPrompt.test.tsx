@@ -4,11 +4,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 
 import { useActiveTowRequest } from '@/api/towRequests';
 import { applyRealtimeMessage } from '@/realtime/apply';
+import { pressSettled } from '@/test/pressSettled';
 import { createTestQueryClient } from '@/test/queryClient';
+import { SETTLE_MS } from '@/ui/useSettledPress';
 
 import { CompletedSummary } from './CompletedSummary';
-import { pressSettled } from '@/test/pressSettled';
-import { SETTLE_MS } from '@/ui/useSettledPress';
 
 jest.mock('@/firebase/firebase', () => ({ getCurrentIdToken: async () => 'id-token' }));
 jest.mock('@/config/env', () => ({

@@ -3,15 +3,15 @@ import { Stack } from 'expo-router';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { Alert } from 'react-native';
 
+import { pressSettled } from '@/test/pressSettled';
 import { createTestQueryClient } from '@/test/queryClient';
 
 import { keepTogether } from '@/ui/lineBreaks';
+import { SETTLE_MS } from '@/ui/useSettledPress';
 
 import { DriverHome } from './DriverHome';
 import { driverStrings as t } from './strings';
 import { JobScreen } from './JobScreen';
-import { pressSettled } from '@/test/pressSettled';
-import { SETTLE_MS } from '@/ui/useSettledPress';
 
 jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(),
