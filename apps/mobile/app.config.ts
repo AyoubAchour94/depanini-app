@@ -163,8 +163,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     // Sign in with Apple, with `ios.usesAppleSignIn` above.
     'expo-apple-authentication',
-    // React Native Firebase uses Swift Package Manager on iOS, which needs dynamic frameworks.
-    ['expo-build-properties', { ios: { useFrameworks: 'dynamic' } }],
+    // React Native Firebase uses Swift Package Manager on iOS, which needs dynamic frameworks. On
+    // Android its Firebase SDK is compiled with Kotlin 2.4, which Expo SDK 58's default (2.2) can't read.
+    [
+      'expo-build-properties',
+      { ios: { useFrameworks: 'dynamic' }, android: { kotlinVersion: '2.4.0' } },
+    ],
   ],
   experiments: {
     typedRoutes: true,
