@@ -9,7 +9,7 @@
 - [ ] **Terms of use** (`docs/legal/terms-*`): also templates; Apple expects a Terms/EULA link for apps with accounts.
 - [ ] **Privacy forms** filled from [`privacy-forms.md`](privacy-forms.md) after the owner resolves the **(?)** items.
 - [ ] **Age rating / IARC questionnaire** from [`categories-and-ratings.md`](categories-and-ratings.md).
-- [ ] **Listing text and screenshots.** Text is in `listings.json`; screenshots are made by `pnpm store:shots` (see the README) and have to be compared with a real phone.
+- [ ] **Listing text and screenshots.** Text is in `listings.json`; screenshots are made by `pnpm store:shots` (see the README) and have to be compared with a real phone. Play feature graphics are drafts from the same command. Nothing is submitted.
 
 ## Apple
 
