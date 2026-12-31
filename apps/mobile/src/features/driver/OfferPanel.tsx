@@ -18,6 +18,8 @@ import { useDriverStrings } from './strings';
 
 /** How far above the customer's fare the counter-offer chips go, in dinars. */
 const COUNTER_STEPS = [5, 10, 15] as const;
+/** Web reports a measured width in whole pixels, which can be a fraction short. */
+const ROUNDING = 1;
 
 interface OfferPanelProps {
   /** The request, while the nearby list still holds it. */
@@ -94,18 +96,19 @@ export function OfferActions({
   draft: OfferDraft;
 }) {
   const t = useDriverStrings();
-  // The widest word of each title: with large text the buttons grow to hold theirs.
-  const [offerWord, setOfferWord] = useState(0);
-  const [acceptWord, setAcceptWord] = useState(0);
+  // The width of each title on one line: where the two don't fit side by side, they
+  // take a row each, so that neither is split.
+  const [offerWidth, setOfferWidth] = useState(0);
+  const [acceptWidth, setAcceptWidth] = useState(0);
   if (!request || offer?.status === 'pending') return null;
   const { fare, send } = draft;
   const offerTitle = t.offerFor(fare);
   const acceptTitle = t.accept(request.proposedFare);
   return (
     <View style={styles.actions}>
-      <WidestWord words={offerTitle.split(/\s+/)} variant="buttonBig" onWidth={setOfferWord} />
-      <WidestWord words={acceptTitle.split(/\s+/)} variant="buttonBig" onWidth={setAcceptWord} />
-      <View style={[styles.secondary, { minWidth: offerWord + BUTTON_SIDES }]}>
+      <WidestWord words={[offerTitle]} variant="buttonBig" onWidth={setOfferWidth} />
+      <WidestWord words={[acceptTitle]} variant="buttonBig" onWidth={setAcceptWidth} />
+      <View style={[styles.secondary, { minWidth: offerWidth + ROUNDING + BUTTON_SIDES }]}>
         <Button
           kind="secondary"
           size="big"
@@ -115,7 +118,7 @@ export function OfferActions({
           onPress={() => send.mutate(fare)}
         />
       </View>
-      <View style={[styles.primary, { minWidth: acceptWord + BUTTON_SIDES }]}>
+      <View style={[styles.primary, { minWidth: acceptWidth + ROUNDING + BUTTON_SIDES }]}>
         <Button
           size="big"
           title={acceptTitle}

@@ -87,7 +87,7 @@ export function RangeBar({ value, min, max, suggested, format, hint }: RangeBarP
         />
       </View>
       <View style={styles.labels}>
-        <Text variant="caption" tone="muted">
+        <Text variant="caption" tone="muted" style={styles.end}>
           {format(min)}
         </Text>
         {hint ? (
@@ -95,7 +95,7 @@ export function RangeBar({ value, min, max, suggested, format, hint }: RangeBarP
             {hint}
           </Text>
         ) : null}
-        <Text variant="caption" tone="muted">
+        <Text variant="caption" tone="muted" style={styles.end}>
           {format(max)}
         </Text>
       </View>
@@ -117,6 +117,8 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     marginStart: -THUMB / 2,
   },
-  labels: { flexDirection: 'row', justifyContent: 'space-between' },
-  hint: { textAlign: 'center' },
+  labels: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  // The amounts keep their line; the hint between them takes more lines.
+  end: { flexShrink: 0 },
+  hint: { flexShrink: 1, textAlign: 'center' },
 });
