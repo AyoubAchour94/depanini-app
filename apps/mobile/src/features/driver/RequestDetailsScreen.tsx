@@ -184,7 +184,12 @@ interface PlaceProps {
 /** One end of the route on a single line, cut if long; screen readers get its label and all of it. */
 function Stop({ label, address, dot, square }: PlaceProps) {
   return (
-    <View accessible role="group" accessibilityLabel={[label, address].join(', ')} style={styles.place}>
+    <View
+      accessible
+      role="group"
+      accessibilityLabel={[label, address].join(', ')}
+      style={styles.place}
+    >
       <Marker dot={dot} square={square} />
       {/* `auto`: the cut is at the end of the address, whichever way it reads. */}
       <Text variant="bodyStrong" numberOfLines={1} {...{ dir: 'auto' }} style={styles.placeText}>
