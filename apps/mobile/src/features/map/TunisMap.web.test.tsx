@@ -403,4 +403,37 @@ describe('TunisMap (web)', () => {
 
     expect(fit).toHaveBeenCalledTimes(2);
   });
+
+  const moveByUser = () => act(() => mockMaps[0]!.handlers['dragstart']!({ originalEvent: {} }));
+
+  it('takes the mouse wheel for the user’s zoom: Mapbox GL gives that zoom no event', () => {
+    render({ ...route, recenterButton: true, fitInsetBottom: 340 });
+
+    act(() => mockMaps[0]!.handlers['wheel']!({ originalEvent: { deltaY: 0 } }));
+    expect(recenter()).toBeNull();
+
+    act(() => mockMaps[0]!.handlers['wheel']!({ originalEvent: { deltaY: -100 } }));
+    expect(recenter()).not.toBeNull();
+  });
+
+  it('does not zoom for the second click of a double click on the button', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(10_000);
+    render({ ...route, recenterButton: true, fitInsetBottom: 340 });
+    const doubleClick = () => {
+      const event = { preventDefault: jest.fn() };
+      mockMaps[0]!.handlers['dblclick']!(event);
+      return event.preventDefault.mock.calls.length;
+    };
+    expect(doubleClick()).toBe(0);
+
+    moveByUser();
+    act(() => recenter()!.click());
+
+    now.mockReturnValue(10_499);
+    expect(doubleClick()).toBe(1);
+    // A double click on the map later on zooms as ever.
+    now.mockReturnValue(10_500);
+    expect(doubleClick()).toBe(0);
+    now.mockRestore();
+  });
 });

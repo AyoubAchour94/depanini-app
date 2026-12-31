@@ -223,7 +223,10 @@ for (const code of ['fr', 'ar'] as const) {
       expect(after.filter((m) => left.some((l) => l.x === m.x && l.y === m.y))).toHaveLength(1);
       if (SHOTS_DIR) await page.screenshot({ path: `${SHOTS_DIR}/recenter-${code}-moved.png` });
 
-      await button.click();
+      // A double click: the button is gone for its second click, which must not zoom the map.
+      await button.dblclick();
+      // Long enough for a zoom to start, which would bring the button back.
+      await page.waitForTimeout(1_000);
 
       await expect(button).toHaveCount(0);
       await expectMarkersInView(page);
@@ -232,6 +235,12 @@ for (const code of ['fr', 'ar'] as const) {
       // Following again: the truck drives on and the map goes with it.
       api.moveTruck(36.76, 10.3);
       await expectMarkersInView(page);
+      await expect(button).toHaveCount(0);
+
+      // One notch of a mouse wheel is a zoom by the user too.
+      await page.mouse.move(180, 130);
+      await page.mouse.wheel(0, -100);
+      await expect(button).toBeVisible();
     } finally {
       await context.close();
       expect((await account('delete', { idToken })).status).toBe(200);

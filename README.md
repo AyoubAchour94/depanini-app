@@ -356,7 +356,8 @@ with large text, in every language, and checks that the error is brought into vi
 needs only the customer web app and the Auth emulator.
 
 `e2e/web/map-recenter.spec.ts` drags the map of the customer's live trip on a small phone, moves
-the truck away and taps the re-center button, in French and Arabic. It answers the API and its
+the truck away and taps the re-center button, in French and Arabic. It also double-clicks the button
+and zooms with the mouse wheel. It answers the API and its
 socket in the browser, so it needs only the customer web app and the Auth emulator.
 
 `e2e/web/forgot-password.spec.ts` leaves a field empty and loses the connection on the sign-in

@@ -166,6 +166,20 @@ export function boundsOf(markers: MapMarker[]): Bounds {
 /** A box smaller than this (degrees, about 500 m) is shown at the closest zoom. */
 export const CLOSEST_SPAN = 0.005;
 
+/** The least height (degrees, about 330 m) a fit shows. */
+const LEAST_HEIGHT = 0.003;
+
+/**
+ * `bounds`, made at least `LEAST_HEIGHT` tall around its middle. Markers close together
+ * would otherwise be drawn so large in a thin strip of free map that a parked truck's GPS
+ * noise, which does not move the camera, takes it under the sheet.
+ */
+export function tallEnough(bounds: Bounds): Bounds {
+  if (bounds.north - bounds.south >= LEAST_HEIGHT) return bounds;
+  const middle = (bounds.south + bounds.north) / 2;
+  return { ...bounds, south: middle - LEAST_HEIGHT / 2, north: middle + LEAST_HEIGHT / 2 };
+}
+
 const largerSide = ({ west, south, east, north }: Bounds) => Math.max(east - west, north - south);
 
 /**

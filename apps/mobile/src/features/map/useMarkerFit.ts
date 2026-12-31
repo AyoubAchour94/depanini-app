@@ -9,6 +9,7 @@ import {
   markerIdsKey,
   nextBounds,
   recenterPlace,
+  tallEnough,
   type Bounds,
   type FittedCamera,
   type MapMarker,
@@ -55,9 +56,11 @@ export function useMarkerFit({
       ? recenterPlace({ mapHeight, insetBottom, ornamentTop, logoHeight, direction })
       : null;
   const buttonSide = place?.physicalSide;
+  // Without room for its button nothing could turn following back on: it stays on.
+  const stranded = !!recenterButton && !!mapHeight && !place;
 
   // Read the coordinates and `fit` through a ref: a moved marker alone must not refit.
-  const latest = useRef({ markers, fit });
+  const latest = useRef({ markers, fit, stranded });
   const fitted = useRef<Bounds>(undefined);
   const camera = useRef<FittedCamera>(undefined);
   const userMoved = useRef(false);
@@ -70,26 +73,26 @@ export function useMarkerFit({
       const bounds = box ?? boundsOf(points);
       fitted.current = bounds;
       const padding = fitPadding({ insetBottom, mapHeight, ornamentTop, buttonSide });
-      camera.current = { ...move(bounds, padding), padding, markers: points };
+      camera.current = { ...move(tallEnough(bounds), padding), padding, markers: points };
     },
     [enabled, insetBottom, mapHeight, ornamentTop, buttonSide],
   );
 
   useEffect(() => {
-    latest.current = { markers, fit };
+    latest.current = { markers, fit, stranded };
   });
 
   const idsKey = markerIdsKey(markers);
   // The route the user moved away from: its button goes when a new one is shown.
   const [movedFrom, setMovedFrom] = useState<string>();
-  if (movedFrom !== undefined && movedFrom !== idsKey) setMovedFrom(undefined);
+  if (movedFrom !== undefined && (movedFrom !== idsKey || stranded)) setMovedFrom(undefined);
 
   useEffect(() => {
     // A new route is shown whatever the user did with the last one.
-    if (fittedIds.current !== idsKey) userMoved.current = false;
+    if (fittedIds.current !== idsKey || stranded) userMoved.current = false;
     fittedIds.current = idsKey;
     if (!userMoved.current) run();
-  }, [idsKey, run]);
+  }, [idsKey, run, stranded]);
 
   useEffect(() => {
     const points = latest.current.markers ?? [];
@@ -109,6 +112,7 @@ export function useMarkerFit({
   }, [markers, run, mapWidth, mapHeight, insetBottom, ornamentTop]);
 
   const onUserMove = useCallback(() => {
+    if (latest.current.stranded) return;
     userMoved.current = true;
     setMovedFrom(fittedIds.current);
   }, []);

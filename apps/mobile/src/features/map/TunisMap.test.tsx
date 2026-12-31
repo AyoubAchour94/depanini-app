@@ -118,8 +118,8 @@ describe('TunisMap (native)', () => {
     // A single marker is fitted in a small box around it, not in a zero-size one.
     expect(mockFitBounds).toHaveBeenCalledTimes(1);
     expect(mockFitBounds).toHaveBeenLastCalledWith(
-      [expect.closeTo(10.1825), expect.closeTo(36.80025)],
-      [expect.closeTo(10.1775), expect.closeTo(36.79975)],
+      [expect.closeTo(10.1825), expect.closeTo(36.8015, 4)],
+      [expect.closeTo(10.1775), expect.closeTo(36.7985, 4)],
       60,
       0,
     );
@@ -291,12 +291,31 @@ describe('TunisMap (native)', () => {
       expect({ right, left }).toMatchObject({ [side]: 76 });
     });
 
+    it('keeps following while there is no room for the button', async () => {
+      const { rerender } = await render(view());
+      await layout(736);
+      await gesture(true);
+      expect(button()).toBeOnTheScreen();
+
+      // The sheet takes the room, then a drag on what is left of the map.
+      await rerender(view({ fitInsetBottom: 700 }));
+      expect(button()).toBeNull();
+      await gesture(true);
+      mockFitBounds.mockClear();
+      await rerender(view({ fitInsetBottom: 700, markers: moved }));
+      expect(mockFitBounds).toHaveBeenCalledTimes(1);
+
+      // Room again: still following, so there is nothing to tap.
+      await rerender(view({ markers: moved }));
+      expect(button()).toBeNull();
+    });
+
     it.each([
       ['a screen without it', { recenterButton: false }],
       ['the center pin', { markers: undefined, fitToMarkers: false }],
       ['a map the sheet covers', { fitInsetBottom: 700 }],
       // Room for the button, none for a strip of markers beside it.
-      ['a map with no strip for the route', { fitInsetBottom: 620 }],
+      ['a map with no strip for the route', { fitInsetBottom: 612 }],
     ])('is never shown on %s', async (_name, props) => {
       await render(view(props));
       await layout(736);

@@ -10,6 +10,7 @@ import { LOCATION_TIMEOUT_MS, PRESENCE_INTERVAL_MS } from './usePresence';
 import { useRefetchVerificationWhenNotApproved } from '@/api/verification';
 import { markDriverOnboardingDone } from '@/features/profile/onboarding';
 import { registerForPush } from '@/push';
+import { moveMap } from '@/test/moveMap';
 import { createTestQueryClient } from '@/test/queryClient';
 
 jest.mock('expo-location', () => ({
@@ -455,6 +456,17 @@ describe('DriverHome nearby list', () => {
     await goOnline();
 
     expect(await screen.findByText('New')).toBeOnTheScreen();
+  });
+
+  it('offers to re-center after the map was moved', async () => {
+    nearbyBody = [request];
+    mockApi();
+    await renderHome();
+    await goOnline();
+
+    await moveMap();
+
+    expect(screen.getByRole('button', { name: 'Recenter the map' })).toBeOnTheScreen();
   });
 
   it('shows a row per request and opens its details', async () => {

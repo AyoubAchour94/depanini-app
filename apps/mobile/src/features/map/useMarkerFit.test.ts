@@ -62,6 +62,8 @@ async function follow(positions: Point[], screen: Screen) {
   let camera: { box: Bounds; padding: Padding } | undefined;
   let moves = 0;
   let hidden = 0;
+  // How far (px) the truck's middle got below the top of the sheet.
+  let sunk = -Infinity;
   const props = (truck: Point) => ({
     markers: markersAt(truck),
     enabled: true,
@@ -80,6 +82,8 @@ async function follow(positions: Point[], screen: Screen) {
   const { rerender } = await renderHook(useMarkerFit, { initialProps: props(positions[0]!) });
   for (const truck of positions.slice(1)) {
     await rerender(props(truck));
+    const [, truckY] = onScreen(truck, camera!.box, camera!.padding, screen);
+    sunk = Math.max(sunk, truckY - (screen.height - screen.inset));
     const under = [
       [PICKUP, 12],
       [truck, 17],
@@ -93,7 +97,7 @@ async function follow(positions: Point[], screen: Screen) {
     });
     if (under) hidden += 1;
   }
-  return { moves, hidden };
+  return { moves, hidden, sunk };
 }
 
 /** The truck's way to the pickup: `from` it, along a road that bends `bends` times by `swing` degrees. */
@@ -132,17 +136,26 @@ describe.each(SCREENS)('following a truck on %s', (_screen, screen) => {
   );
 
   // Fixes up to 50 m from where the truck stands, from on the pickup to 10 km away.
-  it.each([0, 60, 300, 600, 2_000, 10_000])(
-    'does not move for a parked truck %im from the pickup',
+  it.each([0, 30, 60, 100, 150, 250, 375, 550, 2_000, 10_000])(
+    'keeps a truck parked %im from the pickup on the map, without following its noise',
     async (away) => {
       let seed = 7;
       const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
-      for (const bearing of [0, 90, 135, 180]) {
+      for (const bearing of [0, 90, 135, 180, 270]) {
         const at = offset(PICKUP, away, bearing);
-        const fixes = Array.from({ length: 300 }, () =>
-          offset(at, 50 * Math.sqrt(random()), 360 * random()),
-        );
-        expect((await follow(fixes, screen)).moves).toBe(1);
+        // The first fix, which the map is fitted to, at each edge of the noise.
+        for (const first of [0, 90, 180, 270]) {
+          const fixes = [
+            offset(at, 50, first),
+            ...[0, 90, 180, 270].map((side) => offset(at, 50, side)),
+            ...Array.from({ length: 40 }, () =>
+              offset(at, 50 * Math.sqrt(random()), 360 * random()),
+            ),
+          ];
+          const { moves, sunk } = await follow(fixes, screen);
+          expect(moves).toBeLessThanOrEqual(2);
+          expect(sunk).toBeLessThanOrEqual(0);
+        }
       }
     },
   );
