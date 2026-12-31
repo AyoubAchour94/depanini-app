@@ -9,7 +9,7 @@ import { useTheme } from '@/theme/theme';
 
 import { mapStyleUrl } from './map-style';
 import { markerColors } from './marker-colors';
-import { CLOSEST_SPAN, FIT_MAX_ZOOM, ORNAMENT_TOP, type TunisMapProps } from './map-props';
+import { ORNAMENT_TOP, widenBounds, type TunisMapProps } from './map-props';
 import { useMarkerFit } from './useMarkerFit';
 
 const DEFAULT_ZOOM = 14;
@@ -41,30 +41,16 @@ export function TunisMap({
     insetBottom: fitInsetBottom,
     mapHeight,
     ornamentTop,
-    fit: (_points, { west, south, east, north }, padding) => {
-      const [top, right, bottom, left] =
-        typeof padding === 'number'
-          ? [padding, padding, padding, padding]
-          : [padding.top, padding.right, padding.bottom, padding.left];
-      // One marker, or several on the same spot: a box that small would zoom to the rooftops.
-      if (Math.max(east - west, north - south) < CLOSEST_SPAN) {
-        camera.current?.setCamera({
-          centerCoordinate: [(west + east) / 2, (south + north) / 2],
-          zoomLevel: FIT_MAX_ZOOM,
-          padding: {
-            paddingTop: top,
-            paddingRight: right,
-            paddingBottom: bottom,
-            paddingLeft: left,
-          },
-          animationDuration: 0,
-        });
-        return;
-      }
+    // Only ever `fitBounds`: a camera stop with a center and a padding leaves that padding
+    // on the native camera, and the next fit adds its own on top of it.
+    fit: (bounds, padding) => {
+      const { west, south, east, north } = widenBounds(bounds);
       camera.current?.fitBounds(
         [east, north],
         [west, south],
-        typeof padding === 'number' ? padding : [top, right, bottom, left],
+        typeof padding === 'number'
+          ? padding
+          : [padding.top, padding.right, padding.bottom, padding.left],
         0,
       );
     },

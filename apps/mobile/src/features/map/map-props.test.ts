@@ -1,4 +1,4 @@
-import { boundsOf, fitPadding, shouldRefit, type MapMarker } from './map-props';
+import { boundsOf, fitPadding, nextBounds, type Bounds, type MapMarker } from './map-props';
 
 /** The height (px) left for the markers between the paddings of a fit. */
 function room(height: number, insetBottom: number, ornamentTop = 72) {
@@ -55,7 +55,7 @@ describe('fitPadding', () => {
   });
 });
 
-describe('shouldRefit', () => {
+describe('nextBounds', () => {
   const at = (latitude: number, longitude: number): MapMarker => ({
     id: `${latitude},${longitude}`,
     kind: 'truck',
@@ -64,24 +64,84 @@ describe('shouldRefit', () => {
   const fitted = boundsOf([at(36.8, 10.1), at(36.9, 10.3)]);
 
   it('stays put while the markers are inside what was fitted, or just past its edge', () => {
-    expect(shouldRefit(fitted, [at(36.81, 10.12), at(36.9, 10.3)])).toBe(false);
-    expect(shouldRefit(fitted, [at(36.795, 10.1), at(36.9, 10.3)])).toBe(false);
+    expect(nextBounds(fitted, [at(36.81, 10.12), at(36.9, 10.3)])).toBeUndefined();
+    expect(nextBounds(fitted, [at(36.795, 10.1), at(36.9, 10.3)])).toBeUndefined();
   });
 
   it('refits when a marker drives out of what was fitted', () => {
-    expect(shouldRefit(fitted, [at(36.75, 10.1), at(36.9, 10.3)])).toBe(true);
-    expect(shouldRefit(fitted, [at(36.8, 10.1), at(36.9, 10.4)])).toBe(true);
+    expect(nextBounds(fitted, [at(36.75, 10.1), at(36.9, 10.3)])).toBeDefined();
+    expect(nextBounds(fitted, [at(36.8, 10.1), at(36.9, 10.4)])).toBeDefined();
+  });
+
+  it('leaves room to spare around a marker that drove out', () => {
+    const box = nextBounds(fitted, [at(36.75, 10.1), at(36.9, 10.3)])!;
+
+    expect(box.south).toBeLessThan(36.75);
+    expect(box.north).toBeGreaterThan(36.9);
   });
 
   it('refits when the markers have closed in on each other', () => {
-    expect(shouldRefit(fitted, [at(36.88, 10.26), at(36.9, 10.3)])).toBe(true);
+    expect(nextBounds(fitted, [at(36.88, 10.26), at(36.9, 10.3)])).toBeDefined();
     // Closer along one axis only: the zoom would not change.
-    expect(shouldRefit(fitted, [at(36.8, 10.26), at(36.9, 10.3)])).toBe(false);
+    expect(nextBounds(fitted, [at(36.8, 10.26), at(36.9, 10.3)])).toBeUndefined();
   });
 
   it('does not keep zooming in on markers that are already at the closest zoom', () => {
     const near = boundsOf([at(36.8, 10.1), at(36.802, 10.102)]);
 
-    expect(shouldRefit(near, [at(36.8015, 10.1015), at(36.802, 10.102)])).toBe(false);
+    expect(nextBounds(near, [at(36.8015, 10.1015), at(36.802, 10.102)])).toBeUndefined();
   });
+});
+
+describe('nextBounds over a trip', () => {
+  type Point = [latitude: number, longitude: number];
+  const pickup: Point = [36.8, 10.2];
+  const marker = (id: string, [latitude, longitude]: Point): MapMarker => ({
+    id,
+    kind: 'truck',
+    coordinate: { latitude, longitude },
+  });
+
+  /** The truck's way to the pickup: `from` it, along a road that swings `swing` degrees. */
+  function drive([dLat, dLng]: Point, swing: number) {
+    const length = Math.hypot(dLat, dLng);
+    return Array.from({ length: 1001 }, (_, i): Point => {
+      const left = 1 - i / 1000;
+      // Six bends, across the direction of travel.
+      const off = swing * Math.sin((i / 1000) * 6 * 2 * Math.PI);
+      return [
+        pickup[0] + dLat * left - (dLng / length) * off,
+        pickup[1] + dLng * left + (dLat / length) * off,
+      ];
+    });
+  }
+
+  it.each([
+    ['east-west', [0, 0.15], 0.002],
+    ['north-south', [0.15, 0], 0.002],
+    ['diagonal', [0.1, 0.1], 0.002],
+    ['nearly straight east-west', [0.001, 0.15], 0.0003],
+    ['winding', [0.05, 0.12], 0.008],
+    ['very winding', [0.05, 0.12], 0.012],
+    ['short', [0.02, 0], 0.001],
+  ] as [string, Point, number][])(
+    'moves the camera a handful of times and ends up close: %s',
+    (_name, from, swing) => {
+      let fitted: Bounds | undefined;
+      let moves = 0;
+      for (const truck of drive(from, swing)) {
+        const markers = [marker('pickup', pickup), marker('truck', truck)];
+        const box = fitted ? nextBounds(fitted, markers) : boundsOf(markers);
+        if (box) {
+          fitted = box;
+          moves += 1;
+        }
+      }
+
+      expect(moves).toBeLessThanOrEqual(8);
+      expect(Math.max(fitted!.east - fitted!.west, fitted!.north - fitted!.south)).toBeLessThan(
+        0.012,
+      );
+    },
+  );
 });

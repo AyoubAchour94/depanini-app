@@ -113,14 +113,14 @@ describe('TunisMap (native)', () => {
     const { rerender } = await render(
       <TunisMap accessToken="pk.test" markers={[pickup]} fitToMarkers />,
     );
-    // A single marker centers on it instead of fitting a zero-size box.
-    expect(mockSetCamera).toHaveBeenCalledTimes(1);
-    expect(mockSetCamera).toHaveBeenLastCalledWith({
-      centerCoordinate: [10.18, 36.8],
-      zoomLevel: 15,
-      padding: { paddingTop: 60, paddingRight: 60, paddingBottom: 60, paddingLeft: 60 },
-      animationDuration: 0,
-    });
+    // A single marker is fitted in a small box around it, not in a zero-size one.
+    expect(mockFitBounds).toHaveBeenCalledTimes(1);
+    expect(mockFitBounds).toHaveBeenLastCalledWith(
+      [expect.closeTo(10.1825), expect.closeTo(36.80025)],
+      [expect.closeTo(10.1775), expect.closeTo(36.79975)],
+      60,
+      0,
+    );
 
     await rerender(
       <TunisMap
@@ -129,10 +129,10 @@ describe('TunisMap (native)', () => {
         fitToMarkers
       />,
     );
-    expect(mockSetCamera).toHaveBeenCalledTimes(1);
+    expect(mockFitBounds).toHaveBeenCalledTimes(1);
 
     await rerender(<TunisMap accessToken="pk.test" markers={[pickup, truck]} fitToMarkers />);
-    expect(mockFitBounds).toHaveBeenCalledTimes(1);
+    expect(mockFitBounds).toHaveBeenCalledTimes(2);
     expect(mockFitBounds).toHaveBeenLastCalledWith([10.2, 36.82], [10.18, 36.8], 60, 0);
   });
 
@@ -149,16 +149,18 @@ describe('TunisMap (native)', () => {
     />
   );
 
-  it('centers a lone marker above the sheet', async () => {
+  it('fits a lone marker above the sheet without ever setting padding on the camera', async () => {
     await render(
       <TunisMap accessToken="pk.test" markers={[pickup]} fitToMarkers fitInsetBottom={400} />,
     );
 
-    expect(mockSetCamera).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        padding: { paddingTop: 124, paddingRight: 60, paddingBottom: 460, paddingLeft: 60 },
-      }),
+    expect(mockFitBounds).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      [124, 60, 460, 60],
+      0,
     );
+    expect(mockSetCamera).not.toHaveBeenCalled();
   });
 
   it('fits again with the margins of the map once it is laid out, and when its height changes', async () => {
@@ -191,8 +193,6 @@ describe('TunisMap (native)', () => {
   });
 
   it('does not zoom to the rooftops when the truck is at the pickup', async () => {
-    await render(route(36.8001));
-    mockFitBounds.mockClear();
     await render(
       <TunisMap
         accessToken="pk.test"
@@ -201,7 +201,8 @@ describe('TunisMap (native)', () => {
       />,
     );
 
-    expect(mockFitBounds).not.toHaveBeenCalled();
-    expect(mockSetCamera).toHaveBeenLastCalledWith(expect.objectContaining({ zoomLevel: 15 }));
+    const [[east], [west]] = mockFitBounds.mock.lastCall as [number[], number[]];
+    expect(east! - west!).toBeCloseTo(0.005);
+    expect(mockSetCamera).not.toHaveBeenCalled();
   });
 });

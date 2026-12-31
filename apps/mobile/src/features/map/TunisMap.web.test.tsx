@@ -139,7 +139,7 @@ describe('TunisMap (web)', () => {
   }
 
   beforeEach(() => {
-    mockSize = { width: 0, height: 0 };
+    mockSize = { width: 414, height: 736 };
     mockScheme = 'light';
     mockMaps.length = 0;
     mockMarkers.length = 0;
@@ -332,5 +332,15 @@ describe('TunisMap (web)', () => {
     render(moved(36.9, 10.2));
 
     expect(map.fitBounds).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the map to have a height before fitting, so Mapbox never refuses the first fit', () => {
+    mockSize = { width: 0, height: 0 };
+    render(route);
+    expect(mockMaps[0]!.fitBounds).not.toHaveBeenCalled();
+
+    resize(736);
+
+    expect(mockMaps[0]!.fitBounds).toHaveBeenCalledTimes(1);
   });
 });

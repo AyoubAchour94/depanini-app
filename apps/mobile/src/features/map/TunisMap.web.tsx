@@ -137,7 +137,7 @@ export function TunisMap({
   const [mapHeight, setMapHeight] = useState<number>();
   useEffect(() => {
     const element = container.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
+    if (!element) return;
     const measure = () => {
       // A screen out of view has no size: keep the last one.
       if (!element.clientWidth || !element.clientHeight) return;
@@ -145,6 +145,7 @@ export function TunisMap({
       setMapHeight(element.clientHeight);
     };
     measure();
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
@@ -152,11 +153,13 @@ export function TunisMap({
 
   const onUserMove = useMarkerFit({
     markers,
-    enabled: fitToMarkers,
+    // Not before the map has a height: the margins for it are unknown, and Mapbox GL
+    // refuses a fit whose padding does not fit.
+    enabled: fitToMarkers && mapHeight !== undefined,
     insetBottom: fitInsetBottom,
     mapHeight,
     ornamentTop: ORNAMENT_TOP + ornamentOffset,
-    fit: (_points, { west, south, east, north }, padding) => {
+    fit: ({ west, south, east, north }, padding) => {
       map.current?.fitBounds(
         [
           [west, south],

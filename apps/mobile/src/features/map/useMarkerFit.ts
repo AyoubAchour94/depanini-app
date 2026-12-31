@@ -4,7 +4,7 @@ import {
   boundsOf,
   fitPadding,
   markerIdsKey,
-  shouldRefit,
+  nextBounds,
   type Bounds,
   type MapMarker,
 } from './map-props';
@@ -28,7 +28,7 @@ export function useMarkerFit({
   /** Unknown until the map is laid out. */
   mapHeight: number | undefined;
   ornamentTop: number;
-  fit: (markers: MapMarker[], bounds: Bounds, padding: ReturnType<typeof fitPadding>) => void;
+  fit: (bounds: Bounds, padding: ReturnType<typeof fitPadding>) => void;
 }) {
   // Read the coordinates and `fit` through a ref: a moved marker alone must not refit.
   const latest = useRef({ markers, fit });
@@ -36,13 +36,16 @@ export function useMarkerFit({
   const userMoved = useRef(false);
   const fittedIds = useRef<string>(undefined);
 
-  const run = useCallback(() => {
-    const { markers: points = [], fit: move } = latest.current;
-    if (!enabled || points.length === 0) return;
-    const bounds = boundsOf(points);
-    fitted.current = bounds;
-    move(points, bounds, fitPadding({ insetBottom, mapHeight, ornamentTop }));
-  }, [enabled, insetBottom, mapHeight, ornamentTop]);
+  const run = useCallback(
+    (box?: Bounds) => {
+      const { markers: points = [], fit: move } = latest.current;
+      if (!enabled || points.length === 0) return;
+      const bounds = box ?? boundsOf(points);
+      fitted.current = bounds;
+      move(bounds, fitPadding({ insetBottom, mapHeight, ornamentTop }));
+    },
+    [enabled, insetBottom, mapHeight, ornamentTop],
+  );
 
   useEffect(() => {
     latest.current = { markers, fit };
@@ -59,7 +62,8 @@ export function useMarkerFit({
   useEffect(() => {
     const points = latest.current.markers ?? [];
     if (userMoved.current || !fitted.current || points.length === 0) return;
-    if (shouldRefit(fitted.current, points)) run();
+    const box = nextBounds(fitted.current, points);
+    if (box) run(box);
   }, [markers, run]);
 
   return useCallback(() => {

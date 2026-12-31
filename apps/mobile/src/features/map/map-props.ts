@@ -23,7 +23,7 @@ export interface TunisMapProps {
   markers?: MapMarker[];
   /**
    * Fit the camera to all markers: when the set of marker ids changes, when the map or
-   * the sheet changes height, and when a moved marker calls for it (`shouldRefit`), but
+   * the sheet changes height, and when a moved marker calls for it (`nextBounds`), but
    * not on every coordinate update. After the user moves the map, only a new set of ids does.
    */
   fitToMarkers?: boolean;
@@ -117,28 +117,52 @@ export function boundsOf(markers: MapMarker[]): Bounds {
 /** A box smaller than this (degrees, about 500 m) is shown at the closest zoom. */
 export const CLOSEST_SPAN = 0.005;
 
+const largerSide = ({ west, south, east, north }: Bounds) => Math.max(east - west, north - south);
+
 /**
- * Whether the camera fitted to `fitted` should be fitted to the markers again: one
- * has left that box (by more than a tenth of it), or they have closed in to under
- * half of it both ways, so the map can zoom in.
+ * `bounds`, widened around its middle when it is so small that fitting it would zoom
+ * to the rooftops (one marker, or several on the same spot). The width is what limits
+ * the zoom on a phone, above a sheet that may leave only a thin strip.
  */
-export function shouldRefit(fitted: Bounds, markers: MapMarker[]): boolean {
+export function widenBounds(bounds: Bounds): Bounds {
+  if (largerSide(bounds) >= CLOSEST_SPAN) return bounds;
+  const { west, south, east, north } = bounds;
+  const lng = (west + east) / 2;
+  const lat = (south + north) / 2;
+  const height = Math.max(north - south, CLOSEST_SPAN / 10);
+  return {
+    west: lng - CLOSEST_SPAN / 2,
+    east: lng + CLOSEST_SPAN / 2,
+    south: lat - height / 2,
+    north: lat + height / 2,
+  };
+}
+
+/**
+ * The box to fit next, or nothing while the camera fitted to `fitted` still does.
+ * It does until a marker leaves that box by more than a tenth of its larger side, or
+ * the markers close in to under a third of that side, so the map can zoom in. Both
+ * go by the larger side: on an almost straight east-west or north-south route the
+ * other one is next to nothing, and every bend of the road would move the camera.
+ */
+export function nextBounds(fitted: Bounds, markers: MapMarker[]): Bounds | undefined {
   const now = boundsOf(markers);
-  const width = fitted.east - fitted.west;
-  const height = fitted.north - fitted.south;
-  const slackX = Math.max(width * 0.1, 0.001);
-  const slackY = Math.max(height * 0.1, 0.001);
+  const side = largerSide(fitted);
+  const slack = Math.max(side * 0.1, 0.001);
   if (
-    now.west < fitted.west - slackX ||
-    now.east > fitted.east + slackX ||
-    now.south < fitted.south - slackY ||
-    now.north > fitted.north + slackY
+    now.west < fitted.west - slack ||
+    now.east > fitted.east + slack ||
+    now.south < fitted.south - slack ||
+    now.north > fitted.north + slack
   ) {
-    return true;
+    // Some room to spare, so that the next bend stays inside.
+    const room = Math.max(largerSide(now), CLOSEST_SPAN) * 0.15;
+    return {
+      west: now.west - room,
+      south: now.south - room,
+      east: now.east + room,
+      north: now.north + room,
+    };
   }
-  return (
-    Math.max(width, height) > CLOSEST_SPAN &&
-    now.east - now.west < width / 2 &&
-    now.north - now.south < height / 2
-  );
+  return side > CLOSEST_SPAN && largerSide(now) < side / 3 ? now : undefined;
 }
